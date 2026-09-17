@@ -1,0 +1,10 @@
+python-can
+cantools
+numpy
+pandas
+scikit-learn
+matplotlib
+joblib
+PyYAML
+pytest
+ipykernel

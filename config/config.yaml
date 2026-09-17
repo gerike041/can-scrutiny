@@ -1,0 +1,10 @@
+can:
+  interface: "vcan0"
+  backend: "socketcan"
+
+paths:
+  raw_data: "data/raw"
+  processed_data: "data/processed"
+  datasets: "data/datasets"
+  models: "models"
+  results: "results"

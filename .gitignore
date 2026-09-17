@@ -1,0 +1,32 @@
+# virtuel enviroment
+.env
+# Pyhton cache
+__pycache__/
+*.py[cod]
+# Pytest
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# VS Code
+.vscode/
+
+# Raw measurement data
+data/raw/*
+!data/raw/.gitkeep
+
+# Processed data
+data/processed/*
+!data/processed/.gitkeep
+
+# Machine learning datasets
+data/datasets/*
+!data/datasets/.gitkeep
+
+# Trained models
+models/*
+!models/.gitkeep
+
+# Logs
+*.log
