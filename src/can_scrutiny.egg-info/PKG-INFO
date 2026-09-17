@@ -1,5 +1,0 @@
-Metadata-Version: 2.4
-Name: can-scrutiny
-Version: 0.1.0
-Summary: CAN network intrusion detection research project
-Requires-Python: >=3.10

@@ -30,3 +30,6 @@ models/*
 
 # Logs
 *.log
+
+# Python package metadata
+*.egg-info/
