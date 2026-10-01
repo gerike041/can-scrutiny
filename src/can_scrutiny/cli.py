@@ -1,8 +1,10 @@
 import argparse
 import sys
+import subprocess
 
 
 from can_scrutiny.acquisition.collector import CANCollector
+from can_scrutiny.acquisition.vcan import setup_vcan
 
 SCENARIOS = (
     "normal",
@@ -54,6 +56,17 @@ def create_parser() -> argparse.ArgumentParser:
         help="Directory for raw measurement files. Default: data/raw"
     )
 
+    setup_vcan_parser = subparsers.add_parser(
+    "setup-vcan",
+    help="Create and activate a virtual CAN interface.",
+)
+
+    setup_vcan_parser.add_argument(
+        "--interface",
+        default="vcan0",
+        help="Virtual CAN interface to configure. Default: vcan0",
+    )
+
     return parser
 
 def main() -> None:
@@ -73,6 +86,14 @@ def main() -> None:
         try:
             collector.start()
         except RuntimeError as error:
+            print(f"ERROR: {error}", file=sys.stderr)
+            sys.exit(1)
+
+    if args.command == "setup-vcan":
+        try:
+            setup_vcan(args.interface)
+
+        except (RuntimeError, subprocess.CalledProcessError) as error:
             print(f"ERROR: {error}", file=sys.stderr)
             sys.exit(1)
 

@@ -284,7 +284,17 @@ The received frame should then appear in:
 
 ```text
 data/raw/cli_test_001.csv
+
 ```
+
+## `setup-vcan`
+
+The `setup-vcan` command creates and activates a virtual CAN interface for the development environment.
+
+Basic usage:
+
+```bash
+can-scrutiny setup-vcan
 
 ## Current Status
 

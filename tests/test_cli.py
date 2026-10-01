@@ -142,3 +142,28 @@ def test_runtime_error_is_user_friendly(monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert "ERROR: CAN interface 'vcan0' was not found." in captured.err
+
+def test_main_runs_setup_vcan(monkeypatch):
+    called = {}
+
+    def fake_setup_vcan(interface):
+        called["interface"] = interface
+
+    monkeypatch.setattr(
+        cli,
+        "setup_vcan",
+        fake_setup_vcan,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "setup-vcan",
+        ],
+    )
+
+    cli.main()
+
+    assert called["interface"] == "vcan0"
