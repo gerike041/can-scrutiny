@@ -33,3 +33,7 @@ models/*
 
 # Python package metadata
 *.egg-info/
+
+# Attack ground-truth data
+data/ground_truth/*
+!data/ground_truth/.gitkeep
