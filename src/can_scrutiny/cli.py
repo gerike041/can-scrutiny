@@ -5,6 +5,7 @@ import subprocess
 
 from can_scrutiny.acquisition.collector import CANCollector
 from can_scrutiny.acquisition.vcan import setup_vcan
+from can_scrutiny.attacks.fuzzing import FuzzingAttack
 
 SCENARIOS = (
     "normal",
@@ -56,10 +57,86 @@ def create_parser() -> argparse.ArgumentParser:
         help="Directory for raw measurement files. Default: data/raw"
     )
 
+    attack_parser = subparsers.add_parser(
+        "attack",
+        help= "Generate controlled CAN attack traffic"
+    )
+
+    attack_subparsers = attack_parser.add_subparsers(
+        dest= "attack_command",
+        required= True
+    )
+
+    fuzzing_parser = attack_subparsers.add_parser(
+        "fuzzing",
+        help="Genearte random CAN frames for fuzzing experiments"
+    )
+
+    fuzzing_parser.add_argument(
+        "--interface",
+        default="vcan0",
+        help="CAN interface to use. Default is vcan0"
+    )
+
+    fuzzing_parser.add_argument(
+        "--capture-id",
+        required= True,
+        help="Identifier of the related CAN capture."
+    )
+
+    fuzzing_parser.add_argument(
+        "--attack-run-id",
+        required= True,
+        help="Unique identifier of the attack execution."
+    )
+
+    fuzzing_parser.add_argument(
+    "--frame-count",
+    type=int,
+    default=100,
+    help="Number of fuzzing frames to send. Default: 100",
+    )
+
+    fuzzing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.01,
+        help="Delay between frames in seconds. Default: 0.01",
+    )
+
+    fuzzing_parser.add_argument(
+        "--id-min",
+        type=lambda value: int(value, 0),
+        default=0x000,
+        help="Minimum CAN ID. Accepts decimal or hexadecimal. Default: 0x000",
+    )
+
+    fuzzing_parser.add_argument(
+        "--id-max",
+        type=lambda value: int(value, 0),
+        default=0x7FF,
+        help="Maximum CAN ID. Accepts decimal or hexadecimal. Default: 0x7FF",
+    )
+
+    fuzzing_parser.add_argument(
+        "--payload-length",
+        type=int,
+        default=8,
+        help="CAN payload length in bytes. Default: 8",
+    )
+
+    fuzzing_parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional random seed for reproducible fuzzing.",
+    )
+    
+
     setup_vcan_parser = subparsers.add_parser(
-    "setup-vcan",
-    help="Create and activate a virtual CAN interface.",
-)
+        "setup-vcan",
+        help="Create and activate a virtual CAN interface.",
+    )
 
     setup_vcan_parser.add_argument(
         "--interface",
@@ -88,6 +165,30 @@ def main() -> None:
         except RuntimeError as error:
             print(f"ERROR: {error}", file=sys.stderr)
             sys.exit(1)
+
+    if args.command == "attack":
+        if args.attack_command == "fuzzing":
+            try:
+                attack = FuzzingAttack(
+                    interface= args.interface,
+                    capture_id=args.capture_id,
+                    attack_run_id=args.attack_run_id,
+                    frame_count=args.frame_count,
+                    interval=args.interval,
+                    id_min=args.id_min,
+                    id_max=args.id_max,
+                    payload_length=args.payload_length,
+                    seed=args.seed,
+                )
+
+                attack.execute()
+            except (RuntimeError, ValueError) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        
 
     if args.command == "setup-vcan":
         try:
