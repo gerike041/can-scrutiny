@@ -143,6 +143,163 @@ def test_runtime_error_is_user_friendly(monkeypatch, capsys):
 
     assert "ERROR: CAN interface 'vcan0' was not found." in captured.err
 
+def test_fuzzing_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "fuzzing",
+            "--interface",
+            "vcan1",
+            "--capture-id",
+            "fuzzing_001",
+            "--attack-run-id",
+            "fuzz_001",
+            "--frame-count",
+            "50",
+            "--interval",
+            "0.05",
+            "--id-min",
+            "0x123",
+            "--id-max",
+            "0x456",
+            "--payload-length",
+            "4",
+            "--seed",
+            "42",
+        ]
+    )
+
+    assert args.command == "attack"
+    assert args.attack_command == "fuzzing"
+
+    assert args.interface == "vcan1"
+    assert args.capture_id == "fuzzing_001"
+    assert args.attack_run_id == "fuzz_001"
+
+    assert args.frame_count == 50
+    assert args.interval == 0.05
+    assert args.id_min == 0x123
+    assert args.id_max == 0x456
+    assert args.payload_length == 4
+    assert args.seed == 42
+
+
+def test_fuzzing_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "fuzzing",
+            "--capture-id",
+            "fuzzing_001",
+            "--attack-run-id",
+            "fuzz_001",
+        ]
+    )
+
+    assert args.interface == "vcan0"
+    assert args.frame_count == 100
+    assert args.interval == 0.01
+    assert args.id_min == 0x000
+    assert args.id_max == 0x7FF
+    assert args.payload_length == 8
+    assert args.seed is None
+
+
+def test_main_executes_fuzzing_attack(monkeypatch):
+    created = {}
+
+    class FakeFuzzingAttack:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+            created["executed"] = False
+
+        def execute(self):
+            created["executed"] = True
+
+    monkeypatch.setattr(
+        cli,
+        "FuzzingAttack",
+        FakeFuzzingAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "fuzzing",
+            "--capture-id",
+            "fuzzing_001",
+            "--attack-run-id",
+            "fuzz_001",
+            "--frame-count",
+            "25",
+            "--seed",
+            "42",
+        ],
+    )
+
+    cli.main()
+
+    assert created["executed"] is True
+
+    assert created["parameters"] == {
+        "interface": "vcan0",
+        "capture_id": "fuzzing_001",
+        "attack_run_id": "fuzz_001",
+        "frame_count": 25,
+        "interval": 0.01,
+        "id_min": 0x000,
+        "id_max": 0x7FF,
+        "payload_length": 8,
+        "seed": 42,
+    }
+
+
+def test_fuzzing_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeFuzzingAttack:
+        def __init__(self, **kwargs):
+            pass
+
+        def execute(self):
+            raise RuntimeError("Fuzzing attack failed")
+
+    monkeypatch.setattr(
+        cli,
+        "FuzzingAttack",
+        FakeFuzzingAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "fuzzing",
+            "--capture-id",
+            "fuzzing_001",
+            "--attack-run-id",
+            "fuzz_001",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+    assert "ERROR: Fuzzing attack failed" in captured.err
+
 def test_main_runs_setup_vcan(monkeypatch):
     called = {}
 
