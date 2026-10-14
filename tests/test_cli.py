@@ -300,6 +300,145 @@ def test_fuzzing_error_is_user_friendly(
     assert error.value.code == 1
     assert "ERROR: Fuzzing attack failed" in captured.err
 
+def test_replay_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "replay",
+            "--interface",
+            "vcan1",
+            "--capture-id",
+            "replay_test_001",
+            "--attack-run-id",
+            "replay_001",
+            "--source-file",
+            "data/raw/normal_001.csv",
+            "--speed",
+            "2.0",
+        ]
+    )
+
+    assert args.command == "attack"
+    assert args.attack_command == "replay"
+
+    assert args.interface == "vcan1"
+    assert args.capture_id == "replay_test_001"
+    assert args.attack_run_id == "replay_001"
+    assert args.source_file == "data/raw/normal_001.csv"
+    assert args.speed == 2.0
+
+
+def test_replay_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "replay",
+            "--capture-id",
+            "replay_test_001",
+            "--attack-run-id",
+            "replay_001",
+            "--source-file",
+            "data/raw/normal_001.csv",
+        ]
+    )
+
+    assert args.interface == "vcan0"
+    assert args.speed == 1.0
+
+
+def test_main_executes_replay_attack(monkeypatch):
+    created = {}
+
+    class FakeReplayAttack:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+            created["executed"] = False
+
+        def execute(self):
+            created["executed"] = True
+
+    monkeypatch.setattr(
+        cli,
+        "ReplayAttack",
+        FakeReplayAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "replay",
+            "--capture-id",
+            "replay_test_001",
+            "--attack-run-id",
+            "replay_001",
+            "--source-file",
+            "data/raw/normal_001.csv",
+            "--speed",
+            "2.0",
+        ],
+    )
+
+    cli.main()
+
+    assert created["executed"] is True
+
+    assert created["parameters"] == {
+        "interface": "vcan0",
+        "capture_id": "replay_test_001",
+        "attack_run_id": "replay_001",
+        "source_file": "data/raw/normal_001.csv",
+        "speed": 2.0,
+    }
+
+
+def test_replay_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeReplayAttack:
+        def __init__(self, **kwargs):
+            pass
+
+        def execute(self):
+            raise RuntimeError("Replay attack failed")
+
+    monkeypatch.setattr(
+        cli,
+        "ReplayAttack",
+        FakeReplayAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "replay",
+            "--capture-id",
+            "replay_test_001",
+            "--attack-run-id",
+            "replay_001",
+            "--source-file",
+            "data/raw/normal_001.csv",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+    assert "ERROR: Replay attack failed" in captured.err
+
 def test_main_runs_setup_vcan(monkeypatch):
     called = {}
 
