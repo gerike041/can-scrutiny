@@ -2,78 +2,91 @@
 
 ## Purpose
 
-The CAN Scrutiny command-line interface (CLI) provides a user-friendly entry point for interacting with the different components of the project.
+The CAN Scrutiny command-line interface provides a unified way to access the main functions of the project.
 
-The CLI separates user interaction from the internal implementation of individual components. It parses and validates command-line arguments and invokes the appropriate CAN Scrutiny module.
+The CLI currently supports:
 
-The CLI can be started using:
+- virtual CAN interface setup;
+- CAN traffic collection;
+- CAN fuzzing attack generation;
+- CAN replay attack generation.
+
+The command-line entry point is:
 
 ```bash
 can-scrutiny
 ```
 
-## Architecture
-
-The CLI acts as an interface between the user and the internal CAN Scrutiny components.
-
-```text
-User
-  |
-  v
-can-scrutiny CLI
-  |
-  v
-Argument parsing and validation
-  |
-  v
-CAN Scrutiny component
-  |
-  +-- CANCollector
-  |
-  +-- Attack Generator      [planned]
-  |
-  +-- Model Training        [planned]
-  |
-  +-- Online Detection      [planned]
-```
-
-The CLI does not implement CAN communication, attack generation, machine-learning training, or detection logic itself.
-
-Its responsibility is to validate user input and start the appropriate component.
-
-## Available Commands
-
-The currently implemented command is:
-
-```text
-collect
-```
-
-Future versions of the CLI may include additional commands such as:
-
-```text
-attack
-train
-detect
-```
-
-## General Help
-
-Available commands can be displayed using:
+General help is available with:
 
 ```bash
 can-scrutiny --help
 ```
 
-Command-specific help can be displayed using:
+## Command Structure
 
-```bash
-can-scrutiny collect --help
+```text
+can-scrutiny
+├── setup-vcan
+├── collect
+└── attack
+    ├── fuzzing
+    └── replay
 ```
 
-## `collect`
+---
 
-The `collect` command starts the CANCollector component and records CAN traffic from a SocketCAN-compatible interface.
+# `setup-vcan`
+
+## Purpose
+
+The `setup-vcan` command prepares a Linux virtual CAN interface for the CAN Scrutiny test environment.
+
+Basic usage:
+
+```bash
+can-scrutiny setup-vcan
+```
+
+The default interface is:
+
+```text
+vcan0
+```
+
+A different virtual CAN interface can be specified:
+
+```bash
+can-scrutiny setup-vcan --interface vcan1
+```
+
+## Behaviour
+
+The command:
+
+1. checks whether the requested virtual CAN interface exists;
+2. loads the Linux `vcan` kernel module when required;
+3. creates the interface when required;
+4. activates the interface when required;
+5. verifies that the interface exists and is administratively UP.
+
+If the interface already exists and is active, no configuration changes are performed.
+
+Example:
+
+```text
+Virtual CAN interface 'vcan0' is ready.
+```
+
+System-level interface configuration may require `sudo` privileges.
+
+---
+
+# `collect`
+
+## Purpose
+
+The `collect` command starts the CANCollector and records CAN traffic from a SocketCAN interface.
 
 Basic usage:
 
@@ -83,25 +96,41 @@ can-scrutiny collect \
     --scenario normal
 ```
 
-By default, the command uses:
+## Arguments
+
+### `--interface`
+
+SocketCAN interface used for traffic collection.
+
+Default:
 
 ```text
-Interface:        vcan0
-Output directory: data/raw
+vcan0
 ```
 
-### Arguments
+Example:
 
-| Argument | Required | Default | Description |
-| --- | --- | --- | --- |
-| `--capture-id` | Yes | - | Unique identifier of the measurement session |
-| `--scenario` | Yes | - | Scenario under which CAN traffic is collected |
-| `--interface` | No | `vcan0` | SocketCAN interface used for traffic acquisition |
-| `--output-directory` | No | `data/raw` | Directory where raw measurement files are stored |
+```bash
+--interface vcan1
+```
 
-## Supported Scenarios
+### `--capture-id`
 
-The currently supported scenario values are:
+Required unique identifier for the measurement.
+
+Example:
+
+```bash
+--capture-id normal_001
+```
+
+The capture is stored using this identifier.
+
+### `--scenario`
+
+Required description of the measurement scenario.
+
+Supported values:
 
 ```text
 normal
@@ -110,194 +139,566 @@ replay
 spoofing
 ```
 
-The CLI validates the scenario value before starting the CANCollector.
-
-For example, the following command is invalid:
+Example:
 
 ```bash
-can-scrutiny collect \
-    --capture-id test_001 \
-    --scenario invalid
+--scenario fuzzing
 ```
 
-The program rejects values that are not part of the configured scenario list.
+The scenario describes the context of the complete measurement and must not be interpreted as a frame-level attack label.
 
-## Examples
+### `--output-directory`
 
-### Normal CAN Traffic Collection
+Directory used for raw CAN captures.
 
-```bash
-can-scrutiny collect \
-    --capture-id normal_001 \
-    --scenario normal
+Default:
+
+```text
+data/raw
 ```
 
-The resulting file is:
+## Output
+
+A measurement is stored as:
+
+```text
+data/raw/<capture_id>.csv
+```
+
+Example:
 
 ```text
 data/raw/normal_001.csv
 ```
 
-### Specifying a CAN Interface
+The raw CSV contains:
+
+```text
+timestamp
+relative_time
+arbitration_id
+is_extended_id
+dlc
+data
+channel
+capture_id
+scenario
+```
+
+## Example
 
 ```bash
 can-scrutiny collect \
-    --interface vcan1 \
-    --capture-id normal_002 \
-    --scenario normal
+    --interface vcan0 \
+    --capture-id fuzzing_test_001 \
+    --scenario fuzzing
 ```
 
-### Specifying an Output Directory
+The collection continues until it is stopped, for example with:
+
+```text
+Ctrl+C
+```
+
+---
+
+# `attack`
+
+## Purpose
+
+The `attack` command provides controlled CAN attack generation for experimental measurements.
+
+Available attack types currently are:
+
+```text
+fuzzing
+replay
+```
+
+Attack help:
 
 ```bash
-can-scrutiny collect \
-    --capture-id normal_003 \
-    --scenario normal \
-    --output-directory data/raw
+can-scrutiny attack --help
 ```
 
-## Error Handling
+All attack implementations use the common AttackGenerator infrastructure.
 
-The CLI catches user-facing runtime errors generated by internal components and displays a readable error message instead of exposing the complete Python traceback.
-
-For example, if the configured CAN interface does not exist:
+Successfully injected frames are automatically recorded as ground-truth data in:
 
 ```text
-ERROR: CAN interface 'vcan0' was not found.
+data/ground_truth/
 ```
 
-The program terminates with a non-zero exit code when a runtime error occurs.
+---
 
-Invalid command-line arguments are handled directly by Python's `argparse` module.
+# `attack fuzzing`
 
-Examples include:
+## Purpose
 
-```text
-missing required arguments
-invalid scenario values
-unknown command-line options
-```
+The `fuzzing` attack generates random standard CAN frames and injects them into the configured CAN interface.
 
-## Relationship with CANCollector
-
-The CLI does not collect CAN traffic directly.
-
-Instead, it creates and starts a `CANCollector` instance using the parameters supplied by the user.
-
-```text
-CLI arguments
-
---interface
---capture-id
---scenario
---output-directory
-       |
-       v
-CANCollector(...)
-       |
-       v
-collector.start()
-```
-
-This separation keeps command-line handling independent from CAN acquisition logic.
-
-## Implementation
-
-The main CLI implementation is located in:
-
-```text
-src/can_scrutiny/cli.py
-```
-
-The command-line entry point is configured in:
-
-```text
-pyproject.toml
-```
-
-using:
-
-```toml
-[project.scripts]
-can-scrutiny = "can_scrutiny.cli:main"
-```
-
-This configuration maps the terminal command:
-
-```text
-can-scrutiny
-```
-
-to:
-
-```text
-can_scrutiny.cli.main()
-```
-
-## Testing
-
-CLI unit tests are located in:
-
-```text
-tests/test_cli.py
-```
-
-The current tests verify:
-
-- parsing of command-line arguments;
-- default argument values;
-- invalid scenario handling;
-- creation and execution of the CANCollector;
-- user-friendly handling of runtime errors.
-
-The tests can be executed using:
+Basic usage:
 
 ```bash
-pytest tests/test_cli.py -v
+can-scrutiny attack fuzzing \
+    --capture-id fuzzing_001 \
+    --attack-run-id fuzz_001
 ```
 
-All project tests can be executed using:
+## Arguments
+
+### `--interface`
+
+CAN interface used for injection.
+
+Default:
+
+```text
+vcan0
+```
+
+### `--capture-id`
+
+Required identifier of the CANCollector measurement associated with the attack.
+
+Example:
 
 ```bash
-pytest -v
+--capture-id fuzzing_001
 ```
 
-The CLI unit tests use a simulated CANCollector where necessary, meaning they do not require a real or virtual CAN interface.
+The same `capture_id` should be used by the CANCollector when the attack is recorded.
 
-Manual integration testing can be performed using a `vcan0` interface and `can-utils`.
+### `--attack-run-id`
+
+Required unique identifier of the attack execution.
+
+Example:
+
+```bash
+--attack-run-id fuzz_001
+```
+
+The identifier is also used for the ground-truth filename.
+
+Example:
+
+```text
+data/ground_truth/fuzz_001.csv
+```
+
+### `--frame-count`
+
+Number of fuzzing frames to generate.
+
+Default:
+
+```text
+100
+```
+
+Example:
+
+```bash
+--frame-count 500
+```
+
+### `--interval`
+
+Delay between generated CAN frames in seconds.
+
+Default:
+
+```text
+0.01
+```
+
+Example:
+
+```bash
+--interval 0.1
+```
+
+### `--id-min`
+
+Minimum generated CAN arbitration ID.
+
+Default:
+
+```text
+0x000
+```
+
+Decimal and hexadecimal values are accepted.
+
+Example:
+
+```bash
+--id-min 0x100
+```
+
+### `--id-max`
+
+Maximum generated CAN arbitration ID.
+
+Default:
+
+```text
+0x7FF
+```
+
+Example:
+
+```bash
+--id-max 0x500
+```
+
+The current implementation generates standard 11-bit CAN identifiers.
+
+### `--payload-length`
+
+Generated CAN payload length in bytes.
+
+Default:
+
+```text
+8
+```
+
+Supported range for the current classical CAN implementation:
+
+```text
+0–8
+```
+
+### `--seed`
+
+Optional random seed.
+
+Example:
+
+```bash
+--seed 42
+```
+
+Using the same attack configuration and the same seed produces the same generated CAN frame sequence.
+
+This supports reproducible experiments.
+
+## Example
+
+```bash
+can-scrutiny attack fuzzing \
+    --capture-id fuzzing_test_001 \
+    --attack-run-id fuzz_001 \
+    --frame-count 100 \
+    --interval 0.01 \
+    --seed 42
+```
+
+---
+
+# `attack replay`
+
+## Purpose
+
+The `replay` attack reads CAN frames from a previously recorded CANCollector CSV file and injects them again into the CAN bus.
+
+The original frame order and relative timing are preserved.
+
+Basic usage:
+
+```bash
+can-scrutiny attack replay \
+    --capture-id replay_test_001 \
+    --attack-run-id replay_001 \
+    --source-file data/raw/normal_001.csv
+```
+
+## Arguments
+
+### `--interface`
+
+CAN interface used for replay.
+
+Default:
+
+```text
+vcan0
+```
+
+### `--capture-id`
+
+Required identifier of the new measurement containing the replay attack.
+
+Example:
+
+```bash
+--capture-id replay_test_001
+```
+
+### `--attack-run-id`
+
+Required unique identifier of the replay execution.
+
+Example:
+
+```bash
+--attack-run-id replay_001
+```
+
+Ground-truth data is stored using this identifier:
+
+```text
+data/ground_truth/replay_001.csv
+```
+
+### `--source-file`
+
+Required path to the previously recorded CANCollector CSV file.
+
+Example:
+
+```bash
+--source-file data/raw/manual_test_002.csv
+```
+
+The replay implementation reads:
+
+```text
+relative_time
+arbitration_id
+is_extended_id
+dlc
+data
+```
+
+from the source capture.
+
+### `--speed`
+
+Replay speed multiplier.
+
+Default:
+
+```text
+1.0
+```
+
+Examples:
+
+```text
+1.0 = original timing
+2.0 = twice as fast
+0.5 = half speed
+```
+
+Example:
+
+```bash
+--speed 2.0
+```
+
+The value must be greater than zero.
+
+## Example
+
+Replay with the original timing:
+
+```bash
+can-scrutiny attack replay \
+    --capture-id replay_test_001 \
+    --attack-run-id replay_001 \
+    --source-file data/raw/manual_test_002.csv
+```
+
+Replay at twice the original speed:
+
+```bash
+can-scrutiny attack replay \
+    --capture-id replay_test_002 \
+    --attack-run-id replay_002 \
+    --source-file data/raw/manual_test_002.csv \
+    --speed 2.0
+```
+
+---
+
+# Ground-Truth Data
+
+Attack commands automatically generate ground-truth CSV files.
+
+Location:
+
+```text
+data/ground_truth/
+```
+
+Ground-truth records currently contain:
+
+```text
+timestamp
+attack_run_id
+capture_id
+attack_type
+sequence_number
+arbitration_id
+is_extended_id
+dlc
+data
+channel
+```
+
+The ground-truth data identifies CAN frames that were successfully injected by CAN Scrutiny.
+
+This is intentionally separate from CANCollector raw data.
+
+Example:
+
+```text
+data/raw/replay_test_001.csv
+```
+
+contains everything observed by the Collector during the measurement, while:
+
+```text
+data/ground_truth/replay_001.csv
+```
+
+contains only frames injected by the ReplayAttack.
+
+Therefore:
+
+```text
+scenario != frame-level attack label
+```
+
+Frame-level labels will later be constructed by the dataset-generation component.
+
+---
+
+# Recommended Experimental Workflow
+
+A typical attack measurement uses two terminals.
+
+## Terminal 1 — CANCollector
 
 Example:
 
 ```bash
 can-scrutiny collect \
-    --capture-id cli_test_001 \
-    --scenario normal
+    --capture-id fuzzing_test_001 \
+    --scenario fuzzing
 ```
 
-In another terminal:
+## Terminal 2 — AttackGenerator
+
+Example:
 
 ```bash
-cansend vcan0 123#112233
+can-scrutiny attack fuzzing \
+    --capture-id fuzzing_test_001 \
+    --attack-run-id fuzz_001 \
+    --seed 42
 ```
 
-The received frame should then appear in:
+Both commands should use the same:
 
 ```text
-data/raw/cli_test_001.csv
-
+capture_id
 ```
 
-## `setup-vcan`
+After the attack finishes, stop the Collector with:
 
-The `setup-vcan` command creates and activates a virtual CAN interface for the development environment.
+```text
+Ctrl+C
+```
 
-Basic usage:
+The resulting data is separated into:
+
+```text
+data/raw/
+└── complete observed CAN traffic
+
+data/ground_truth/
+└── known attack-generated CAN frames
+```
+
+---
+
+# Error Handling
+
+The CLI converts common runtime errors into user-readable messages.
+
+Example:
+
+```text
+ERROR: CAN interface 'vcan0' does not exist.
+```
+
+When using a virtual CAN interface, it can normally be prepared with:
 
 ```bash
 can-scrutiny setup-vcan
+```
 
-## Current Status
+Existing raw captures and ground-truth files are not automatically overwritten.
 
-The initial CLI supports CAN traffic collection through the `collect` command.
+A new `capture_id` or `attack_run_id` must be used for a new independent experiment.
 
-Additional commands will be added as the corresponding CAN Scrutiny components are implemented.
+---
+
+# Testing
+
+The CLI and its underlying components are tested using `pytest`.
+
+Run the complete automated test suite:
+
+```bash
+pytest -v
+```
+
+The tests currently cover:
+
+- CLI parsing;
+- CLI default arguments;
+- invalid argument handling;
+- CANCollector invocation;
+- virtual CAN setup;
+- fuzzing attack configuration;
+- fuzzing attack execution;
+- replay attack configuration;
+- replay attack execution;
+- user-friendly error handling.
+
+The attack implementations also have separate unit tests for their attack-specific behaviour.
+
+Manual integration tests are performed using:
+
+```text
+SocketCAN
+vcan0
+CANCollector
+AttackGenerator
+```
+
+without requiring physical CAN hardware.
+
+---
+
+# Current CLI Status
+
+Implemented:
+
+```text
+can-scrutiny setup-vcan       ✓
+can-scrutiny collect          ✓
+can-scrutiny attack fuzzing   ✓
+can-scrutiny attack replay    ✓
+```
+
+Planned:
+
+```text
+can-scrutiny attack spoofing
+```

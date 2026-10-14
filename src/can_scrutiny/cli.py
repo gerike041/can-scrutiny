@@ -6,6 +6,8 @@ import subprocess
 from can_scrutiny.acquisition.collector import CANCollector
 from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.attacks.fuzzing import FuzzingAttack
+from can_scrutiny.attacks.replay import ReplayAttack
+
 
 SCENARIOS = (
     "normal",
@@ -131,7 +133,42 @@ def create_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional random seed for reproducible fuzzing.",
     )
-    
+
+    replay_parser = attack_subparsers.add_parser(
+        "replay",
+        help="Replay CAN frames from a previously recorded capture.",
+    )
+
+    replay_parser.add_argument(
+        "--interface",
+        default="vcan0",
+        help="CAN interface to use. Default: vcan0",
+    )
+
+    replay_parser.add_argument(
+        "--capture-id",
+        required=True,
+        help="Identifier of the CAN capture associated with this attack.",
+    )
+
+    replay_parser.add_argument(
+        "--attack-run-id",
+        required=True,
+        help="Unique identifier of the replay attack execution.",
+    )
+
+    replay_parser.add_argument(
+        "--source-file",
+        required=True,
+        help="Path to the CANCollector CSV file to replay.",
+    )
+
+    replay_parser.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Replay speed multiplier. Default: 1.0",
+    )
 
     setup_vcan_parser = subparsers.add_parser(
         "setup-vcan",
@@ -181,6 +218,24 @@ def main() -> None:
                     seed=args.seed,
                 )
 
+                attack.execute()
+            except (RuntimeError, ValueError) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+
+        elif args.attack_command == "replay":
+            try:
+                attack = ReplayAttack(
+                    interface=args.interface,
+                    capture_id=args.capture_id,
+                    attack_run_id=args.attack_run_id,
+                    source_file=args.source_file,
+                    speed=args.speed,
+                )
+                
                 attack.execute()
             except (RuntimeError, ValueError) as error:
                 print(
