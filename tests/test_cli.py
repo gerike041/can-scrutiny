@@ -4,6 +4,7 @@ import pytest
 
 import can_scrutiny.cli as cli
 
+# See if test can have a base class to prevent code repeate
 
 def test_collect_parser_arguments():
     parser = cli.create_parser()
@@ -438,6 +439,192 @@ def test_replay_error_is_user_friendly(
 
     assert error.value.code == 1
     assert "ERROR: Replay attack failed" in captured.err
+
+def test_spoofing_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "spoofing",
+            "--interface",
+            "vcan1",
+            "--capture-id",
+            "spoofing_test_001",
+            "--attack-run-id",
+            "spoof_001",
+            "--arbitration-id",
+            "0x244",
+            "--data",
+            "AABBCCDD",
+            "--frame-count",
+            "25",
+            "--interval",
+            "0.05",
+            "--extended-id",
+        ]
+    )
+
+    assert args.command == "attack"
+    assert args.attack_command == "spoofing"
+
+    assert args.interface == "vcan1"
+    assert args.capture_id == "spoofing_test_001"
+    assert args.attack_run_id == "spoof_001"
+
+    assert args.arbitration_id == 0x244
+    assert args.data == bytes.fromhex("AABBCCDD")
+    assert args.frame_count == 25
+    assert args.interval == 0.05
+    assert args.extended_id is True
+
+
+def test_spoofing_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "attack",
+            "spoofing",
+            "--capture-id",
+            "spoofing_test_001",
+            "--attack-run-id",
+            "spoof_001",
+            "--arbitration-id",
+            "0x244",
+            "--data",
+            "11223344",
+        ]
+    )
+
+    assert args.interface == "vcan0"
+    assert args.frame_count == 100
+    assert args.interval == 0.01
+    assert args.extended_id is False
+
+    assert args.arbitration_id == 0x244
+    assert args.data == bytes.fromhex("11223344")
+
+
+def test_main_executes_spoofing_attack(monkeypatch):
+    created = {}
+
+    class FakeSpoofingAttack:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+            created["executed"] = False
+
+        def execute(self):
+            created["executed"] = True
+
+    monkeypatch.setattr(
+        cli,
+        "SpoofingAttack",
+        FakeSpoofingAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "spoofing",
+            "--capture-id",
+            "spoofing_test_001",
+            "--attack-run-id",
+            "spoof_001",
+            "--arbitration-id",
+            "0x244",
+            "--data",
+            "AABBCCDD",
+            "--frame-count",
+            "10",
+            "--interval",
+            "0.1",
+        ],
+    )
+
+    cli.main()
+
+    assert created["executed"] is True
+
+    assert created["parameters"] == {
+        "interface": "vcan0",
+        "capture_id": "spoofing_test_001",
+        "attack_run_id": "spoof_001",
+        "arbitration_id": 0x244,
+        "payload": bytes.fromhex("AABBCCDD"),
+        "frame_count": 10,
+        "interval": 0.1,
+        "is_extended_id": False,
+    }
+
+
+def test_spoofing_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeSpoofingAttack:
+        def __init__(self, **kwargs):
+            pass
+
+        def execute(self):
+            raise RuntimeError("Spoofing attack failed")
+
+    monkeypatch.setattr(
+        cli,
+        "SpoofingAttack",
+        FakeSpoofingAttack,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "attack",
+            "spoofing",
+            "--capture-id",
+            "spoofing_test_001",
+            "--attack-run-id",
+            "spoof_001",
+            "--arbitration-id",
+            "0x244",
+            "--data",
+            "AABBCCDD",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+    assert "ERROR: Spoofing attack failed" in captured.err
+
+
+def test_spoofing_parser_rejects_invalid_hex_data():
+    parser = cli.create_parser()
+
+    with pytest.raises(SystemExit) as error:
+        parser.parse_args(
+            [
+                "attack",
+                "spoofing",
+                "--capture-id",
+                "spoofing_test_001",
+                "--attack-run-id",
+                "spoof_001",
+                "--arbitration-id",
+                "0x244",
+                "--data",
+                "GGHH",
+            ]
+        )
+
+    assert error.value.code == 2
 
 def test_main_runs_setup_vcan(monkeypatch):
     called = {}

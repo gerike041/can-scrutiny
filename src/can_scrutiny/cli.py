@@ -2,11 +2,12 @@ import argparse
 import sys
 import subprocess
 
-
+# Refactor inports
 from can_scrutiny.acquisition.collector import CANCollector
 from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.attacks.fuzzing import FuzzingAttack
 from can_scrutiny.attacks.replay import ReplayAttack
+from can_scrutiny.attacks.spoofing import SpoofingAttack
 
 
 SCENARIOS = (
@@ -15,6 +16,17 @@ SCENARIOS = (
     "replay",
     "spoofing",
 )
+
+def parse_hex_data(value: str) -> bytes:
+    """Convert hexadecimal CLI input to bytes."""
+
+    try:
+        return bytes.fromhex(value)
+
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            "data must contain valid hexadecimal bytes."
+        ) from error
 
 def create_parser() -> argparse.ArgumentParser:
     """Create CLI argument parser"""
@@ -170,6 +182,63 @@ def create_parser() -> argparse.ArgumentParser:
         help="Replay speed multiplier. Default: 1.0",
     )
 
+    spoofing_parser = attack_subparsers.add_parser(
+        "spoofing",
+        help="Inject crafted CAN frames using a selected arbitration ID.",
+    )
+
+    spoofing_parser.add_argument(
+        "--interface",
+        default="vcan0",
+        help="CAN interface to use. Default: vcan0",
+    )
+
+    spoofing_parser.add_argument(
+        "--capture-id",
+        required=True,
+        help="Identifier of the CAN capture associated with this attack.",
+    )
+
+    spoofing_parser.add_argument(
+        "--attack-run-id",
+        required=True,
+        help="Unique identifier of the spoofing attack execution.",
+    )
+
+    spoofing_parser.add_argument(
+        "--arbitration-id",
+        required=True,
+        type=lambda value: int(value, 0),
+        help="CAN arbitration ID. Accepts decimal or hexadecimal values.",
+    )
+
+    spoofing_parser.add_argument(
+        "--data",
+        required=True,
+        type=parse_hex_data,
+        help="CAN payload as hexadecimal bytes, for example AABBCCDD.",
+    )
+
+    spoofing_parser.add_argument(
+        "--frame-count",
+        type=int,
+        default=100,
+        help="Number of spoofed CAN frames to send. Default: 100",
+    )
+
+    spoofing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.01,
+        help="Delay between frames in seconds. Default: 0.01",
+    )
+
+    spoofing_parser.add_argument(
+        "--extended-id",
+        action="store_true",
+        help="Use a 29-bit extended CAN identifier.",
+    )
+
     setup_vcan_parser = subparsers.add_parser(
         "setup-vcan",
         help="Create and activate a virtual CAN interface.",
@@ -238,6 +307,27 @@ def main() -> None:
                 
                 attack.execute()
             except (RuntimeError, ValueError) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        elif args.attack_command == "spoofing":
+            try:
+                attack = SpoofingAttack(
+                    interface=args.interface,
+                    capture_id=args.capture_id,
+                    attack_run_id=args.attack_run_id,
+                    arbitration_id=args.arbitration_id,
+                    payload=args.data,
+                    frame_count=args.frame_count,
+                    interval=args.interval,
+                    is_extended_id=args.extended_id,
+                )
+
+                attack.execute()
+
+            except (RuntimeError, ValueError, TypeError) as error:
                 print(
                     f"ERROR: {error}",
                     file=sys.stderr,
