@@ -650,3 +650,186 @@ def test_main_runs_setup_vcan(monkeypatch):
     cli.main()
 
     assert called["interface"] == "vcan0"
+
+def test_features_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "features",
+            "--source-file",
+            "data/raw/manual_test_002.csv",
+            "--output-directory",
+            "results/features",
+            "--output-file",
+            "results/features/custom.csv",
+        ]
+    )
+
+    assert args.command == "features"
+    assert args.source_file == "data/raw/manual_test_002.csv"
+    assert args.output_directory == "results/features"
+    assert args.output_file == "results/features/custom.csv"
+
+
+def test_features_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "features",
+            "--source-file",
+            "data/raw/manual_test_002.csv",
+        ]
+    )
+
+    assert args.source_file == "data/raw/manual_test_002.csv"
+    assert args.output_directory == "data/processed"
+    assert args.output_file is None
+
+
+def test_main_executes_feature_processor(monkeypatch):
+    created = {}
+
+    class FakeFeatureProcessor:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+            created["processed"] = False
+
+        def process_file(
+            self,
+            source_file,
+            output_file=None,
+        ):
+            created["processed"] = True
+            created["source_file"] = source_file
+            created["output_file"] = output_file
+
+            return "data/processed/manual_test_002_features.csv"
+
+    monkeypatch.setattr(
+        cli,
+        "FeatureProcessor",
+        FakeFeatureProcessor,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "features",
+            "--source-file",
+            "data/raw/manual_test_002.csv",
+        ],
+    )
+
+    cli.main()
+
+    assert created["parameters"] == {
+        "output_directory": "data/processed",
+    }
+
+    assert created["processed"] is True
+    assert created["source_file"] == "data/raw/manual_test_002.csv"
+    assert created["output_file"] is None
+
+
+def test_main_passes_custom_feature_output_options(monkeypatch):
+    created = {}
+
+    class FakeFeatureProcessor:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+
+        def process_file(
+            self,
+            source_file,
+            output_file=None,
+        ):
+            created["source_file"] = source_file
+            created["output_file"] = output_file
+
+            return "results/features/custom.csv"
+
+    monkeypatch.setattr(
+        cli,
+        "FeatureProcessor",
+        FakeFeatureProcessor,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "features",
+            "--source-file",
+            "data/raw/manual_test_002.csv",
+            "--output-directory",
+            "results/features",
+            "--output-file",
+            "results/features/custom.csv",
+        ],
+    )
+
+    cli.main()
+
+    assert created["parameters"] == {
+        "output_directory": "results/features",
+    }
+
+    assert created["source_file"] == (
+        "data/raw/manual_test_002.csv"
+    )
+
+    assert created["output_file"] == (
+        "results/features/custom.csv"
+    )
+
+
+def test_feature_processing_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeFeatureProcessor:
+        def __init__(self, **kwargs):
+            pass
+
+        def process_file(
+            self,
+            source_file,
+            output_file=None,
+        ):
+            raise RuntimeError(
+                "Feature extraction failed"
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "FeatureProcessor",
+        FakeFeatureProcessor,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "features",
+            "--source-file",
+            "data/raw/manual_test_002.csv",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+
+    assert (
+        "ERROR: Feature extraction failed"
+        in captured.err
+    )

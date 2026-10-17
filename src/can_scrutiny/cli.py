@@ -4,10 +4,11 @@ import subprocess
 
 # Refactor inports
 from can_scrutiny.acquisition.collector import CANCollector
-from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.attacks.fuzzing import FuzzingAttack
 from can_scrutiny.attacks.replay import ReplayAttack
 from can_scrutiny.attacks.spoofing import SpoofingAttack
+from can_scrutiny.acquisition.vcan import setup_vcan
+from can_scrutiny.features.processor import FeatureProcessor
 
 
 SCENARIOS = (
@@ -250,6 +251,29 @@ def create_parser() -> argparse.ArgumentParser:
         help="Virtual CAN interface to configure. Default: vcan0",
     )
 
+    features_parser = subparsers.add_parser(
+        "features",
+        help="Extract machine-learning features from a CAN capture.",
+    )
+
+    features_parser.add_argument(
+        "--source-file",
+        required=True,
+        help="Path to the CANCollector CSV file to process.",
+    )
+
+    features_parser.add_argument(
+        "--output-directory",
+        default="data/processed",
+        help="Directory for processed feature files. Default: data/processed",
+    )
+
+    features_parser.add_argument(
+        "--output-file",
+        default=None,
+        help="Optional explicit output file path.",
+    )
+
     return parser
 
 def main() -> None:
@@ -341,6 +365,28 @@ def main() -> None:
 
         except (RuntimeError, subprocess.CalledProcessError) as error:
             print(f"ERROR: {error}", file=sys.stderr)
+            sys.exit(1)
+
+    if args.command == "features":
+        try:
+            processor = FeatureProcessor(
+                output_directory=args.output_directory,
+            )
+
+            output_file = processor.process_file(
+                source_file=args.source_file,
+                output_file=args.output_file,
+            )
+
+            print(
+                f"Feature extraction completed: {output_file}"
+            )
+
+        except (RuntimeError, ValueError) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
             sys.exit(1)
 
 if __name__ == "__main__": # Atomated start protection.
