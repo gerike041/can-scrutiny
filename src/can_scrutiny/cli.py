@@ -9,6 +9,7 @@ from can_scrutiny.attacks.replay import ReplayAttack
 from can_scrutiny.attacks.spoofing import SpoofingAttack
 from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.features.processor import FeatureProcessor
+from can_scrutiny.dataset.builder import DatasetBuilder
 
 
 SCENARIOS = (
@@ -274,6 +275,53 @@ def create_parser() -> argparse.ArgumentParser:
         help="Optional explicit output file path.",
     )
 
+    dataset_parser = subparsers.add_parser(
+        "dataset",
+        help="Build a labeled machine-learning dataset.",
+    )
+
+    dataset_parser.add_argument(
+        "--processed-file",
+        required=True,
+        help="Path to the processed feature CSV file.",
+    )
+
+    dataset_parser.add_argument(
+        "--ground-truth",
+        action="append",
+        default=None,
+        help=(
+            "Path to a ground-truth CSV file. "
+            "Can be specified multiple times."
+        ),
+    )
+
+    dataset_parser.add_argument(
+        "--output-directory",
+        default="data/datasets",
+        help=(
+            "Directory for generated datasets. "
+            "Default: data/datasets"
+        ),
+    )
+
+    dataset_parser.add_argument(
+        "--output-file",
+        default=None,
+        help="Optional explicit dataset output file path.",
+    )
+
+    dataset_parser.add_argument(
+        "--timestamp-tolerance",
+        type=float,
+        default=0.005,
+        help=(
+            "Maximum timestamp difference in seconds "
+            "when matching ground-truth frames. "
+            "Default: 0.005"
+        ),
+    )
+
     return parser
 
 def main() -> None:
@@ -380,6 +428,30 @@ def main() -> None:
 
             print(
                 f"Feature extraction completed: {output_file}"
+            )
+
+        except (RuntimeError, ValueError) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    if args.command == "dataset":
+        try:
+            builder = DatasetBuilder(
+                output_directory=args.output_directory,
+                timestamp_tolerance=args.timestamp_tolerance,
+            )
+
+            output_file = builder.build(
+                processed_file=args.processed_file,
+                ground_truth_files=args.ground_truth,
+                output_file=args.output_file,
+            )
+
+            print(
+                f"Dataset generation completed: {output_file}"
             )
 
         except (RuntimeError, ValueError) as error:

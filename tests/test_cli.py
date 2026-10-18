@@ -833,3 +833,368 @@ def test_feature_processing_error_is_user_friendly(
         "ERROR: Feature extraction failed"
         in captured.err
     )
+
+def test_dataset_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+            "--ground-truth",
+            "data/ground_truth/fuzz_001.csv",
+            "--ground-truth",
+            "data/ground_truth/spoof_001.csv",
+            "--output-directory",
+            "results/datasets",
+            "--output-file",
+            "results/datasets/custom.csv",
+            "--timestamp-tolerance",
+            "0.01",
+        ]
+    )
+
+    assert args.command == "dataset"
+
+    assert args.processed_file == (
+        "data/processed/capture_001_features.csv"
+    )
+
+    assert args.ground_truth == [
+        "data/ground_truth/fuzz_001.csv",
+        "data/ground_truth/spoof_001.csv",
+    ]
+
+    assert args.output_directory == (
+        "results/datasets"
+    )
+
+    assert args.output_file == (
+        "results/datasets/custom.csv"
+    )
+
+    assert args.timestamp_tolerance == pytest.approx(
+        0.01
+    )
+
+
+def test_dataset_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "dataset",
+            "--processed-file",
+            "data/processed/normal_001_features.csv",
+        ]
+    )
+
+    assert args.processed_file == (
+        "data/processed/normal_001_features.csv"
+    )
+
+    assert args.ground_truth is None
+
+    assert args.output_directory == (
+        "data/datasets"
+    )
+
+    assert args.output_file is None
+
+    assert args.timestamp_tolerance == pytest.approx(
+        0.005
+    )
+
+
+def test_main_executes_dataset_builder(
+    monkeypatch,
+):
+    created = {}
+
+    class FakeDatasetBuilder:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+            created["built"] = False
+
+        def build(
+            self,
+            processed_file,
+            ground_truth_files=None,
+            output_file=None,
+        ):
+            created["built"] = True
+
+            created[
+                "processed_file"
+            ] = processed_file
+
+            created[
+                "ground_truth_files"
+            ] = ground_truth_files
+
+            created[
+                "output_file"
+            ] = output_file
+
+            return (
+                "data/datasets/"
+                "capture_001_dataset.csv"
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "DatasetBuilder",
+        FakeDatasetBuilder,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+        ],
+    )
+
+    cli.main()
+
+    assert created["parameters"] == {
+        "output_directory": "data/datasets",
+        "timestamp_tolerance": 0.005,
+    }
+
+    assert created["built"] is True
+
+    assert created["processed_file"] == (
+        "data/processed/capture_001_features.csv"
+    )
+
+    assert created["ground_truth_files"] is None
+
+    assert created["output_file"] is None
+
+
+def test_main_passes_ground_truth_files_to_dataset_builder(
+    monkeypatch,
+):
+    created = {}
+
+    class FakeDatasetBuilder:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+
+        def build(
+            self,
+            processed_file,
+            ground_truth_files=None,
+            output_file=None,
+        ):
+            created[
+                "processed_file"
+            ] = processed_file
+
+            created[
+                "ground_truth_files"
+            ] = ground_truth_files
+
+            created[
+                "output_file"
+            ] = output_file
+
+            return (
+                "data/datasets/"
+                "capture_001_dataset.csv"
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "DatasetBuilder",
+        FakeDatasetBuilder,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+            "--ground-truth",
+            "data/ground_truth/fuzz_001.csv",
+            "--ground-truth",
+            "data/ground_truth/spoof_001.csv",
+        ],
+    )
+
+    cli.main()
+
+    assert created[
+        "ground_truth_files"
+    ] == [
+        "data/ground_truth/fuzz_001.csv",
+        "data/ground_truth/spoof_001.csv",
+    ]
+
+
+def test_main_passes_custom_dataset_options(
+    monkeypatch,
+):
+    created = {}
+
+    class FakeDatasetBuilder:
+        def __init__(self, **kwargs):
+            created["parameters"] = kwargs
+
+        def build(
+            self,
+            processed_file,
+            ground_truth_files=None,
+            output_file=None,
+        ):
+            created[
+                "processed_file"
+            ] = processed_file
+
+            created[
+                "ground_truth_files"
+            ] = ground_truth_files
+
+            created[
+                "output_file"
+            ] = output_file
+
+            return (
+                "results/datasets/custom.csv"
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "DatasetBuilder",
+        FakeDatasetBuilder,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+            "--output-directory",
+            "results/datasets",
+            "--output-file",
+            "results/datasets/custom.csv",
+            "--timestamp-tolerance",
+            "0.01",
+        ],
+    )
+
+    cli.main()
+
+    assert created["parameters"] == {
+        "output_directory": "results/datasets",
+        "timestamp_tolerance": 0.01,
+    }
+
+    assert created["output_file"] == (
+        "results/datasets/custom.csv"
+    )
+
+
+def test_dataset_generation_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeDatasetBuilder:
+        def __init__(self, **kwargs):
+            pass
+
+        def build(
+            self,
+            processed_file,
+            ground_truth_files=None,
+            output_file=None,
+        ):
+            raise RuntimeError(
+                "Dataset generation failed"
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "DatasetBuilder",
+        FakeDatasetBuilder,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+
+    assert (
+        "ERROR: Dataset generation failed"
+        in captured.err
+    )
+
+
+def test_invalid_dataset_timestamp_tolerance_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    class FakeDatasetBuilder:
+        def __init__(self, **kwargs):
+            raise ValueError(
+                "timestamp_tolerance cannot be negative."
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "DatasetBuilder",
+        FakeDatasetBuilder,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "dataset",
+            "--processed-file",
+            "data/processed/capture_001_features.csv",
+            "--timestamp-tolerance",
+            "-0.01",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    captured = capsys.readouterr()
+
+    assert error.value.code == 1
+
+    assert (
+        "ERROR: timestamp_tolerance cannot be negative."
+        in captured.err
+    )
