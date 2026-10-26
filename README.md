@@ -1,93 +1,111 @@
 # CAN Scrutiny
 
-CAN Scrutiny is a research and development project for analysing and detecting malicious activity in automotive Controller Area Network (CAN) communication.
+CAN Scrutiny is a Python-based automotive CAN security research and intrusion-detection project.
 
 The project is being developed as part of the thesis:
 
 **Autóipari CAN-hálózat védelme**
 
-at Széchenyi István University.
+Its purpose is to create a controlled environment for collecting CAN traffic, generating attack scenarios, extracting machine-learning features, producing frame-level labeled datasets, and later training and running machine-learning-based attack detection models.
 
----
+The current implementation supports:
 
-## Project Goal
-
-The goal of CAN Scrutiny is to create a software-based experimental environment for automotive CAN intrusion detection.
-
-The system is designed to support the following workflow:
-
-1. CAN traffic acquisition;
-2. controlled attack generation;
-3. attack ground-truth generation;
-4. feature extraction;
-5. dataset generation;
-6. machine-learning model training and evaluation;
-7. online attack detection.
-
-The project currently focuses on the following CAN attack types:
-
-- CAN fuzzing;
+- CAN traffic collection;
+- virtual CAN interface setup;
+- Ground Truth generation;
+- fuzzing attacks;
 - replay attacks;
-- CAN spoofing.
+- spoofing attacks;
+- feature extraction;
+- processed feature generation;
+- Ground Truth matching;
+- frame-level dataset generation;
+- command-line operation;
+- automated testing.
 
-The traffic acquisition and attack-generation phases are currently implemented.
 
----
+# Current architecture
 
-## High-Level Architecture
-
-```mermaid
-flowchart TB
-    CLI["CAN Scrutiny CLI"]
-
-    CLI --> VCAN["Virtual CAN Setup"]
-    CLI --> COLLECT["CAN Data Acquisition"]
-    CLI --> ATTACK["Attack Generation"]
-
-    A["CAN Traffic / ICSim"] --> B["SocketCAN / vcan0"]
-
-    ATTACK --> B
-    B --> COLLECT
-
-    ATTACK --> GT["Ground-Truth Logging"]
-
-    COLLECT --> FE["Feature Extraction"]
-
-    subgraph ML["Offline Machine Learning"]
-        FE --> DS["Dataset Generation"]
-        GT --> DS
-        DS --> TRAIN["Model Training"]
-        TRAIN --> MODEL["Trained Model"]
-    end
-
-    FE --> DETECT["Online Detection"]
-    MODEL --> DETECT
-    DETECT --> RESULT["Detection Result"]
-```
-
-The current implementation covers:
+The current data-processing pipeline is:
 
 ```text
-CAN interface setup
-        ↓
-CAN traffic acquisition
-        ↓
-controlled attack generation
-        ↓
-ground-truth generation
+CAN Traffic / ICSim
+        |
+        v
+SocketCAN / vcan0
+        |
+        v
+CANCollector
+        |
+        v
+data/raw/
+        |
+        v
+FeatureProcessor
+        |
+        v
+FeatureExtractor
+        |
+        v
+data/processed/
+        |
+        +-----------------------------+
+                                      |
+                                      v
+                              DatasetBuilder
+                                      ^
+                                      |
+        +-----------------------------+
+        |
+data/ground_truth/
+        ^
+        |
+GroundTruthLogger
+        ^
+        |
+AttackGenerator
+        |
+        +--> FuzzingAttack
+        +--> ReplayAttack
+        +--> SpoofingAttack
+
+                              DatasetBuilder
+                                      |
+                                      v
+                              data/datasets/
+                                      |
+                                      v
+                           Machine Learning
+                              (next phase)
+                                      |
+                                      v
+                              Trained Model
+                                      |
+                                      v
+                             Online Detection
+                              (planned phase)
 ```
 
-Feature extraction, dataset generation and machine-learning components represent the next development phase.
 
----
+# Main components
 
-## Implemented Components
+## CANCollector
 
-### CANCollector
+Implementation:
 
-`CANCollector` records CAN traffic from a configured SocketCAN interface.
+```text
+src/can_scrutiny/acquisition/collector.py
+```
 
-It stores raw CAN frames in structured CSV files and records:
+The CANCollector records CAN traffic from a SocketCAN interface.
+
+It stores one complete measurement in:
+
+```text
+data/raw/<capture_id>.csv
+```
+
+The raw CSV contains:
 
 ```text
 timestamp
@@ -101,81 +119,72 @@ capture_id
 scenario
 ```
 
-Raw captures are stored in:
+The collector records every observed CAN frame.
+
+Raw capture files are treated as source data and should not be modified after collection.
+
+
+## Virtual CAN setup
+
+Implementation:
 
 ```text
-data/raw/
+src/can_scrutiny/acquisition/vcan.py
 ```
+
+The project can automatically prepare a Linux virtual CAN interface.
 
 Example:
 
-```text
-data/raw/normal_001.csv
+```bash
+can-scrutiny setup-vcan
 ```
 
-The Collector does not classify individual CAN frames.
-
-The `scenario` field describes the context of the complete capture.
-
-Therefore:
+The default interface is:
 
 ```text
-scenario != frame-level attack label
+vcan0
 ```
 
-For example, a capture with:
+This environment allows CAN communication to be tested without physical CAN hardware.
+
+
+# Attack generation
+
+Attack generation is implemented through a common AttackGenerator architecture.
+
+Implementation:
 
 ```text
-scenario = fuzzing
+src/can_scrutiny/attacks/
 ```
 
-may contain both legitimate traffic and fuzzing frames.
-
----
-
-### AttackGenerator
-
-The common `AttackGenerator` infrastructure manages:
-
-- SocketCAN connection handling;
-- attack execution lifecycle;
-- CAN frame injection;
-- ground-truth logging;
-- cleanup after attack execution;
-- transmission error handling.
-
-All implemented attacks use the common:
+Current attack types:
 
 ```text
-_send_and_log()
+fuzzing
+replay
+spoofing
 ```
 
-mechanism.
 
-A CAN frame is added to the ground-truth data only after successful transmission.
+## GroundTruthLogger
 
-Current attack implementations:
+Implementation:
 
 ```text
-AttackGenerator
-├── FuzzingAttack
-├── ReplayAttack
-└── SpoofingAttack
+src/can_scrutiny/attacks/ground_truth.py
 ```
 
----
+Every CAN frame successfully injected by an AttackGenerator is recorded separately as Ground Truth.
 
-### GroundTruthLogger
-
-Attack-generated CAN frames are recorded separately from raw CAN traffic.
-
-Ground-truth files are stored in:
+Ground Truth files are stored in:
 
 ```text
-data/ground_truth/
+data/ground_truth/<attack_run_id>.csv
 ```
 
-The current schema is:
+The schema is:
 
 ```text
 timestamp
@@ -190,214 +199,239 @@ data
 channel
 ```
 
-Example:
+Ground Truth contains only injected attack frames.
+
+Normal background traffic is not written to Ground Truth.
+
+
+## FuzzingAttack
+
+Implementation:
 
 ```text
-data/ground_truth/fuzz_001.csv
+src/can_scrutiny/attacks/fuzzing.py
 ```
 
-This file contains only frames successfully injected by the corresponding attack execution.
-
-This separation allows later dataset-generation components to determine which collected frames originated from controlled attacks.
-
----
-
-## Implemented Attacks
-
-### FuzzingAttack
-
-The FuzzingAttack generates random standard CAN frames.
+The fuzzing attack generates randomized CAN traffic.
 
 Configurable parameters include:
 
-- number of frames;
-- delay between frames;
-- minimum CAN ID;
-- maximum CAN ID;
-- payload length;
-- random seed.
-
-The random seed allows reproducible fuzzing experiments.
-
-Example:
-
-```bash
-can-scrutiny attack fuzzing \
-    --capture-id fuzzing_test_001 \
-    --attack-run-id fuzz_001 \
-    --frame-count 100 \
-    --interval 0.01 \
-    --seed 42
+```text
+CAN ID range
+payload length
+frame count
+interval
+random seed
 ```
 
-The current implementation uses standard 11-bit CAN identifiers:
+
+## ReplayAttack
+
+Implementation:
 
 ```text
-0x000 – 0x7FF
+src/can_scrutiny/attacks/replay.py
 ```
 
-and classical CAN payloads of up to 8 bytes.
+The replay attack reads frames from an existing CANCollector capture and transmits them again.
 
----
-
-### ReplayAttack
-
-ReplayAttack reads CAN frames from a previously recorded CANCollector CSV file and transmits them again.
-
-The replay preserves:
+It preserves:
 
 - arbitration ID;
-- extended ID flag;
-- payload;
+- standard or extended identifier format;
 - DLC;
+- payload;
 - frame order;
 - relative timing.
 
-Example:
+Replay speed can also be adjusted.
 
-```bash
-can-scrutiny attack replay \
-    --capture-id replay_test_001 \
-    --attack-run-id replay_001 \
-    --source-file data/raw/manual_test_002.csv
-```
 
-Replay speed can also be modified:
+## SpoofingAttack
 
-```bash
-can-scrutiny attack replay \
-    --capture-id replay_test_002 \
-    --attack-run-id replay_002 \
-    --source-file data/raw/manual_test_002.csv \
-    --speed 2.0
-```
-
-Where:
+Implementation:
 
 ```text
-1.0 = original timing
-2.0 = twice the original speed
-0.5 = half the original speed
+src/can_scrutiny/attacks/spoofing.py
 ```
 
-ReplayAttack validates the source data before transmission.
+The spoofing attack repeatedly transmits a selected payload using an attacker-selected CAN arbitration ID.
 
-Validation includes:
+The attack supports both standard and extended CAN identifiers.
 
-- required CSV columns;
-- CAN identifier range;
-- DLC;
-- payload length;
-- relative timestamps;
-- monotonically increasing timing.
 
----
+# Feature Extraction
 
-### SpoofingAttack
+Feature Extraction converts captured CAN frames into numerical values that can later be used by machine-learning models.
 
-SpoofingAttack injects crafted CAN frames using a selected arbitration identifier.
-
-Example:
-
-```bash
-can-scrutiny attack spoofing \
-    --capture-id spoofing_test_001 \
-    --attack-run-id spoof_001 \
-    --arbitration-id 0x244 \
-    --data FFFFFFFFFFFFFFFF \
-    --frame-count 10 \
-    --interval 0.1
-```
-
-This produces frames equivalent to:
+Implementations:
 
 ```text
-0x244#FFFFFFFFFFFFFFFF
+src/can_scrutiny/features/extractor.py
+src/can_scrutiny/features/processor.py
 ```
 
-The implementation supports:
 
-- standard 11-bit CAN identifiers;
-- extended 29-bit CAN identifiers;
-- configurable payload;
-- configurable frame count;
-- configurable transmission interval.
+## FeatureExtractor
 
----
+The FeatureExtractor contains the actual feature calculation logic.
 
-## Command-Line Interface
-
-CAN Scrutiny provides a command-line interface for the implemented components.
-
-General help:
-
-```bash
-can-scrutiny --help
-```
-
-Current structure:
+The current feature set contains 15 features:
 
 ```text
-can-scrutiny
-├── setup-vcan
-├── collect
-└── attack
-    ├── fuzzing
-    ├── replay
-    └── spoofing
+arbitration_id
+is_extended_id
+dlc
+byte_0
+byte_1
+byte_2
+byte_3
+byte_4
+byte_5
+byte_6
+byte_7
+inter_arrival_time
+id_inter_arrival_time
+same_payload_as_previous_id
+changed_byte_count
 ```
 
-Detailed command documentation is available in:
+Temporal and payload-history state is maintained separately for each CAN identity:
 
 ```text
-docs/cli.md
+(arbitration_id, is_extended_id)
 ```
 
----
+The extractor is reset between captures so that state cannot leak from one measurement into another.
 
-## Virtual CAN Setup
 
-CAN Scrutiny can prepare a Linux virtual CAN interface.
+## FeatureProcessor
 
-Basic usage:
-
-```bash
-can-scrutiny setup-vcan
-```
-
-The default interface is:
+FeatureProcessor converts:
 
 ```text
-vcan0
+data/raw/<capture_id>.csv
 ```
 
-The command:
+into:
 
-1. checks whether the interface exists;
-2. loads the `vcan` kernel module when necessary;
-3. creates the virtual CAN interface when necessary;
-4. activates the interface;
-5. verifies that the interface is available.
-
-A different interface can also be specified:
-
-```bash
-can-scrutiny setup-vcan --interface vcan1
+```text
+data/processed/<capture_id>_features.csv
 ```
 
----
+It:
 
-## CAN Traffic Collection
+- validates the input CSV;
+- reconstructs `can.Message` objects;
+- applies FeatureExtractor;
+- preserves required metadata;
+- writes the processed feature file;
+- prevents accidental overwriting;
+- removes incomplete output if processing fails.
 
-Start a normal CAN measurement:
 
-```bash
-can-scrutiny collect \
-    --capture-id normal_001 \
-    --scenario normal
+## Metadata and ML features
+
+The processed CSV preserves metadata including:
+
+```text
+timestamp
+relative_time
+channel
+capture_id
+scenario
 ```
 
-Available scenarios:
+These fields are not automatically used as ML features.
+
+In particular:
+
+```text
+scenario
+```
+
+must not be used as a model input because it describes the experimental context and could introduce data leakage.
+
+
+# Dataset Generation
+
+Dataset Generation combines processed feature files with Ground Truth and creates frame-level labeled datasets.
+
+Implementations:
+
+```text
+src/can_scrutiny/dataset/matcher.py
+src/can_scrutiny/dataset/builder.py
+```
+
+
+## GroundTruthMatcher
+
+The GroundTruthMatcher identifies which processed CAN frames correspond to injected attack frames.
+
+Exact timestamp equality is not used because CANCollector and GroundTruthLogger record their timestamps independently.
+
+Matching uses:
+
+```text
+arbitration_id
+is_extended_id
+dlc
+payload
+channel
+timestamp proximity
+```
+
+The default timestamp tolerance is:
+
+```text
+0.005 seconds
+```
+
+or:
+
+```text
+5 ms
+```
+
+Each processed frame can be matched at most once.
+
+If a Ground Truth frame cannot be matched, dataset generation fails rather than silently producing incorrect labels.
+
+
+## DatasetBuilder
+
+DatasetBuilder combines:
+
+```text
+data/processed/<capture_id>_features.csv
+```
+
+with zero or more:
+
+```text
+data/ground_truth/<attack_run_id>.csv
+```
+
+files.
+
+The output is:
+
+```text
+data/datasets/<capture_id>_dataset.csv
+```
+
+Two additional columns are added:
+
+```text
+label
+attack_run_id
+```
+
+
+## Frame-level labels
+
+Current labels are:
 
 ```text
 normal
@@ -406,108 +440,190 @@ replay
 spoofing
 ```
 
-The default CAN interface is:
+A frame without a Ground Truth match receives:
 
 ```text
-vcan0
+label = normal
 ```
 
-The default output directory is:
+A matched frame receives its corresponding attack type.
+
+
+## Scenario is not the label
+
+The following is valid:
 
 ```text
-data/raw/
+scenario = spoofing
+label = normal
 ```
 
-Collection continues until manually stopped, for example with:
+This means that the frame was observed during a spoofing experiment but was not generated by the spoofing attack.
+
+An injected frame may instead contain:
 
 ```text
-Ctrl+C
+scenario = spoofing
+label = spoofing
 ```
 
----
+This distinction is essential for generating valid machine-learning training data.
 
-## Recommended Attack Experiment Workflow
 
-A typical experiment uses two terminals.
+# capture_id and attack_run_id
 
-### Terminal 1 — CANCollector
+The two identifiers have different roles.
 
-For example:
+## capture_id
+
+Identifies one complete CAN traffic collection.
+
+Example:
+
+```text
+capture_id = mixed_spoofing_001
+```
+
+One capture may contain normal traffic and one or more attacks.
+
+
+## attack_run_id
+
+Identifies one specific attack execution.
+
+Example:
+
+```text
+attack_run_id = spoof_mixed_001
+```
+
+A single capture may contain multiple attack runs.
+
+
+# Command-line interface
+
+The project provides the following CLI:
+
+```text
+can-scrutiny
+├── setup-vcan
+├── collect
+├── features
+├── dataset
+└── attack
+    ├── fuzzing
+    ├── replay
+    └── spoofing
+```
+
+General help:
+
+```bash
+can-scrutiny --help
+```
+
+
+# Example workflow
+
+## 1. Prepare vcan0
+
+```bash
+can-scrutiny setup-vcan
+```
+
+
+## 2. Start traffic collection
 
 ```bash
 can-scrutiny collect \
-    --capture-id fuzzing_test_001 \
-    --scenario fuzzing
+    --interface vcan0 \
+    --capture-id mixed_spoofing_001 \
+    --scenario spoofing
 ```
 
-### Terminal 2 — AttackGenerator
+
+## 3. Generate an attack
+
+In another terminal:
 
 ```bash
-can-scrutiny attack fuzzing \
-    --capture-id fuzzing_test_001 \
-    --attack-run-id fuzz_001 \
-    --seed 42
+can-scrutiny attack spoofing \
+    --interface vcan0 \
+    --capture-id mixed_spoofing_001 \
+    --attack-run-id spoof_mixed_001 \
+    --arbitration-id 0x244 \
+    --data FFFFFFFFFFFFFFFF \
+    --frame-count 10 \
+    --interval 0.1
 ```
 
-Both components use the same:
+This creates Ground Truth:
 
 ```text
-capture_id = fuzzing_test_001
+data/ground_truth/spoof_mixed_001.csv
 ```
 
-After the attack finishes, stop CANCollector.
 
-The resulting files are:
+## 4. Generate features
+
+```bash
+can-scrutiny features \
+    --source-file data/raw/mixed_spoofing_001.csv
+```
+
+Output:
 
 ```text
-data/raw/fuzzing_test_001.csv
-data/ground_truth/fuzz_001.csv
+data/processed/mixed_spoofing_001_features.csv
 ```
 
-Their responsibilities are different:
+
+## 5. Generate the labeled dataset
+
+```bash
+can-scrutiny dataset \
+    --processed-file data/processed/mixed_spoofing_001_features.csv \
+    --ground-truth data/ground_truth/spoof_mixed_001.csv
+```
+
+Output:
 
 ```text
-data/raw/
-    complete CAN traffic observed during the experiment
-
-data/ground_truth/
-    CAN frames known to have been injected by AttackGenerator
+data/datasets/mixed_spoofing_001_dataset.csv
 ```
 
----
 
-## Development Environment
+# Development environment
 
-The current development and testing environment includes:
+The project is currently developed and tested using:
 
-| Component | Purpose |
-| --- | --- |
-| Kali Linux | Development operating system |
-| VMware | Virtualized development environment |
-| SocketCAN | Linux CAN communication framework |
-| vcan | Virtual CAN interface support |
-| can-utils | CAN traffic monitoring and manual testing |
-| ICSim | Simulated automotive CAN environment |
-| Python 3 | Main implementation language |
-| python-can | Python CAN communication |
-| cantools | CAN-related data processing |
-| pandas | Dataset processing |
-| NumPy | Numerical processing |
-| scikit-learn | Machine-learning framework |
-| Matplotlib | Result visualization |
-| joblib | Model persistence |
-| PyYAML | Configuration processing |
-| pytest | Automated testing |
-| VS Code | Development environment |
-| Jupyter | Data exploration and ML experiments |
+```text
+Kali Linux
+Python 3
+SocketCAN
+vcan
+can-utils
+python-can
+cantools
+NumPy
+pandas
+scikit-learn
+matplotlib
+joblib
+PyYAML
+pytest
+Jupyter
+VS Code
+```
 
----
+ICSim can be used as a separate CAN traffic simulation environment.
 
-## Installation
+
+# Installation
 
 Clone the repository and enter the project directory.
 
-Create a Python virtual environment:
+Create a virtual environment:
 
 ```bash
 python3 -m venv .venv
@@ -519,7 +635,7 @@ Activate it:
 source .venv/bin/activate
 ```
 
-Install the required dependencies:
+Install the dependencies:
 
 ```bash
 pip install -r requirements.txt
@@ -531,297 +647,197 @@ Install CAN Scrutiny in editable mode:
 pip install -e .
 ```
 
-The CLI should then be available:
+Verify the CLI:
 
 ```bash
 can-scrutiny --help
 ```
 
----
 
-## Project Structure
+# Project structure
 
 ```text
 can-scrutiny/
 ├── config/
 │   └── config.yaml
-│
 ├── data/
 │   ├── raw/
 │   ├── ground_truth/
 │   ├── processed/
 │   └── datasets/
-│
 ├── docs/
 │   ├── architecture.md
 │   ├── attack-generator.md
-│   └── cli.md
-│
+│   ├── cli.md
+│   ├── feature-extraction.md
+│   └── dataset-generation.md
 ├── models/
 ├── notebooks/
-│
 ├── results/
 │   ├── figures/
 │   └── metrics/
-│
 ├── src/
 │   └── can_scrutiny/
 │       ├── acquisition/
 │       │   ├── collector.py
 │       │   └── vcan.py
-│       │
 │       ├── attacks/
 │       │   ├── base.py
 │       │   ├── ground_truth.py
 │       │   ├── fuzzing.py
 │       │   ├── replay.py
 │       │   └── spoofing.py
-│       │
 │       ├── dataset/
+│       │   ├── matcher.py
+│       │   └── builder.py
 │       ├── detection/
 │       ├── features/
+│       │   ├── extractor.py
+│       │   └── processor.py
 │       ├── ml/
 │       └── cli.py
-│
 ├── tests/
-├── pyproject.toml
+├── .gitignore
+├── README.md
 ├── requirements.txt
-└── README.md
+└── pyproject.toml
 ```
 
----
 
-## Data Organization
+# Data organization
 
-CAN Scrutiny separates raw experimental data from derived data.
+## Raw captures
 
 ```text
-data/
-├── raw/
-│   └── traffic recorded by CANCollector
-│
-├── ground_truth/
-│   └── known attack-generated CAN frames
-│
-├── processed/
-│   └── derived and processed data
-│
-└── datasets/
-    └── machine-learning datasets
+data/raw/
 ```
 
-Raw measurements and ground-truth files are treated as experimental source data.
+Contains immutable CANCollector measurements.
 
-Later processing stages must not modify them in place.
 
-Derived data should instead be written to:
+## Ground Truth
+
+```text
+data/ground_truth/
+```
+
+Contains frames injected by CAN Scrutiny attack generators.
+
+
+## Processed features
 
 ```text
 data/processed/
 ```
 
-or:
+Contains feature-engineered versions of raw captures.
+
+
+## Datasets
 
 ```text
 data/datasets/
 ```
 
----
+Contains frame-level labeled datasets prepared for machine-learning processing.
 
-## Capture ID and Attack Run ID
 
-CAN Scrutiny separates two identifiers.
+# Testing
 
-### `capture_id`
-
-Identifies the complete CAN measurement.
-
-Example:
-
-```text
-fuzzing_test_001
-```
-
-The same identifier should normally be shared by the Collector and AttackGenerator during one experiment.
-
-### `attack_run_id`
-
-Identifies one particular attack execution.
-
-Example:
-
-```text
-fuzz_001
-```
-
-It also determines the ground-truth filename:
-
-```text
-data/ground_truth/fuzz_001.csv
-```
-
-This separation allows the architecture to support multiple attack runs inside a single measurement in later development stages.
-
----
-
-## Testing
-
-CAN Scrutiny uses `pytest` for automated testing.
-
-Run all tests with:
+Run the complete automated test suite with:
 
 ```bash
-pytest -v
+pytest
 ```
 
-At the completion of the initial CAN acquisition and attack-generation development milestone:
+Current status:
 
 ```text
-74 tests are passing
+151 passed
 ```
 
-The test suite currently covers:
+The automated tests currently cover:
 
-- CANCollector frame serialization;
-- relative timestamp calculation;
-- CAN interface validation;
+- CAN collection;
 - virtual CAN setup;
-- CLI argument parsing;
-- CLI default values;
-- CLI error handling;
-- ground-truth logging;
-- protection against ground-truth overwrite;
+- CLI behavior;
+- Ground Truth logging;
 - AttackGenerator lifecycle;
-- CAN transmission and logging;
-- attack cleanup after failures;
-- fuzzing frame generation;
-- reproducible fuzzing using random seeds;
-- fuzzing timing;
-- replay source parsing;
-- replay timing;
-- replay speed modification;
-- replay data validation;
-- spoofing frame creation;
-- spoofing timing;
-- standard CAN ID validation;
-- extended CAN ID validation;
-- spoofing payload validation;
-- CLI integration for all implemented attack types.
+- fuzzing attacks;
+- replay attacks;
+- spoofing attacks;
+- feature extraction;
+- feature file processing;
+- Ground Truth matching;
+- dataset generation;
+- frame-level labeling;
+- validation and error handling.
 
-Manual end-to-end integration tests have also been performed using:
+Manual integration testing has also been performed using `vcan0`.
 
-```text
-SocketCAN
-vcan0
-CANCollector
-FuzzingAttack
-ReplayAttack
-SpoofingAttack
-GroundTruthLogger
-```
+The current pipeline has successfully generated a mixed capture containing both normal CAN frames and spoofing attack frames and correctly produced separate frame-level `normal` and `spoofing` labels.
 
-No physical CAN hardware is required for the current development tests.
 
----
+# Current development status
 
-## Current Development Status
-
-### Implemented
+Implemented:
 
 ```text
-Project structure                   ✓
-Python package                      ✓
-SocketCAN traffic acquisition       ✓
-CANCollector                        ✓
-Raw CSV storage                     ✓
-Virtual CAN setup                   ✓
-Command-line interface              ✓
-AttackGenerator infrastructure      ✓
-GroundTruthLogger                   ✓
-FuzzingAttack                       ✓
-ReplayAttack                        ✓
-SpoofingAttack                      ✓
-Automated testing                   ✓
-vcan0 integration testing           ✓
+CAN traffic collection                 complete
+Virtual CAN setup                      complete
+Ground Truth generation                complete
+Fuzzing attack                         complete
+Replay attack                          complete
+Spoofing attack                        complete
+Feature extraction                     complete
+Offline feature processing             complete
+Ground Truth matching                  complete
+Dataset generation                     complete
+Frame-level labeling                   complete
+CLI integration                        complete
+Automated tests                        151 passed
 ```
 
-### Next Development Phase
-
-The next major development phase is:
+The project can currently perform the complete pipeline:
 
 ```text
-Feature Extraction
-        ↓
-Dataset Generation
-        ↓
-Machine-Learning Model Training
-        ↓
-Model Evaluation
-        ↓
-Online Detection
+CAN traffic
+    ↓
+collection
+    ↓
+attack Ground Truth
+    ↓
+feature extraction
+    ↓
+frame matching
+    ↓
+labeled dataset
 ```
 
-The next immediate component is the **Feature Extraction** subsystem.
 
-Its purpose will be to transform raw CAN communication into machine-learning features while keeping the same feature-generation logic available for both offline model training and later online detection.
+# Next development phase
 
----
+The next phase is machine-learning dataset preparation and model training.
 
-## Planned Machine-Learning Workflow
+Planned work includes:
 
-The intended high-level machine-learning workflow is:
+- defining the final ML feature matrix;
+- defining the supervised prediction target;
+- creating train, validation and test partitions;
+- splitting by capture rather than randomly splitting individual CAN frames;
+- establishing a baseline classifier;
+- training the first CAN attack-detection model;
+- evaluating classification performance;
+- storing trained models;
+- preparing the model for online detection.
+
+The initial planned classification problem is:
 
 ```text
-CANCollector raw data
-        +
-AttackGenerator ground truth
-        ↓
-Feature Extraction
-        ↓
-Dataset Generation
-        ↓
-Train / Validation / Test split
-        ↓
-Model Training
-        ↓
-Evaluation
-        ↓
-Trained Model
-        ↓
-Online Detection
+NORMAL
+FUZZING
+REPLAY
+SPOOFING
 ```
 
-The machine-learning implementation is intentionally developed after the acquisition and attack-generation infrastructure so that model development is based on reproducible and correctly labelled CAN measurements.
-
----
-
-## Documentation
-
-Additional technical documentation is available in:
-
-```text
-docs/
-```
-
-Current documentation includes:
-
-```text
-architecture.md
-    CANCollector and software architecture
-
-attack-generator.md
-    common attack-generation and ground-truth architecture
-
-cli.md
-    command-line interface reference
-```
-
----
-
-## Development Status
-
-CAN Scrutiny is currently under active development as an academic research project.
-
-The implemented acquisition and attack-generation components are functional and tested.
-
-The feature-engineering, dataset-generation, machine-learning and online-detection components remain under development and may evolve as the experimental methodology is refined.
+After offline model training and evaluation are complete, the final development phase will integrate the trained model with live SocketCAN traffic for online attack detection.
