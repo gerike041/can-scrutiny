@@ -536,3 +536,135 @@ def test_missing_required_column_is_rejected(tmp_path):
     )
 
     assert not expected_output.exists()
+
+def test_feature_timing_uses_relative_time_when_can_timestamp_goes_backwards(
+    tmp_path,
+):
+    source_file = (
+        tmp_path
+        / "timestamp_regression.csv"
+    )
+
+    output_file = (
+        tmp_path
+        / "timestamp_regression_features.csv"
+    )
+
+    with source_file.open(
+        "w",
+        newline="",
+    ) as csv_file:
+        writer = csv.DictWriter(
+            csv_file,
+            fieldnames=[
+                "timestamp",
+                "relative_time",
+                "arbitration_id",
+                "is_extended_id",
+                "dlc",
+                "data",
+                "channel",
+                "capture_id",
+                "scenario",
+            ],
+        )
+
+        writer.writeheader()
+
+        writer.writerow(
+            {
+                "timestamp": "1000.000001",
+                "relative_time": "0.000000",
+                "arbitration_id": "580",
+                "is_extended_id": "false",
+                "dlc": "3",
+                "data": "112233",
+                "channel": "vcan0",
+                "capture_id": "test_capture",
+                "scenario": "normal",
+            }
+        )
+
+        writer.writerow(
+            {
+                # Original SocketCAN timestamp goes backwards.
+                "timestamp": "1000.000000",
+                "relative_time": "0.010000",
+                "arbitration_id": "580",
+                "is_extended_id": "false",
+                "dlc": "3",
+                "data": "445566",
+                "channel": "vcan0",
+                "capture_id": "test_capture",
+                "scenario": "normal",
+            }
+        )
+
+    processor = FeatureProcessor()
+
+    result = processor.process_file(
+        source_file=str(source_file),
+        output_file=str(output_file),
+    )
+
+    assert result == output_file
+
+    with output_file.open(
+        newline="",
+    ) as csv_file:
+        rows = list(
+            csv.DictReader(csv_file)
+        )
+
+    assert len(rows) == 2
+
+    # Original CAN timestamps remain unchanged for traceability
+    # and Ground Truth matching.
+    assert (
+        rows[0]["timestamp"]
+        == "1000.000001"
+    )
+
+    assert (
+        rows[1]["timestamp"]
+        == "1000.000000"
+    )
+
+    # Relative time remains monotonic.
+    assert float(
+        rows[0]["relative_time"]
+    ) == pytest.approx(
+        0.0
+    )
+
+    assert float(
+        rows[1]["relative_time"]
+    ) == pytest.approx(
+        0.01
+    )
+
+    # Timing features must use relative_time,
+    # not the backwards SocketCAN timestamp.
+    assert float(
+        rows[0]["inter_arrival_time"]
+    ) == pytest.approx(
+        0.0
+    )
+
+    assert float(
+        rows[1]["inter_arrival_time"]
+    ) == pytest.approx(
+        0.01
+    )
+
+    assert float(
+        rows[0]["id_inter_arrival_time"]
+    ) == pytest.approx(
+        0.0
+    )
+
+    assert float(
+        rows[1]["id_inter_arrival_time"]
+    ) == pytest.approx(
+        0.01
+    )
