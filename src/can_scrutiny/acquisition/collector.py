@@ -2,6 +2,7 @@ import csv
 from pathlib import Path
 import can
 import socket #for user friendly errors
+import time
 
 class CANCollector:
     """Collect CAN frames from a SocketCAN interface and store them as raw CSV data."""
@@ -18,6 +19,7 @@ class CANCollector:
 
       self.bus = None
       self.first_timestamp = None
+      self.first_monotonic_time = None
 
     def start(self)-> None:
       """Start collecting CAN frames."""
@@ -69,29 +71,51 @@ class CANCollector:
         """Close the CAN interface."""
 
         self.first_timestamp = None
+        self.first_monotonic_time = None
 
         if self.bus is not None:
             self.bus.shutdown()
             self.bus = None
 
-    def _write_frame(self, writer, message: can.Message)-> None:
-      """Write one received CAN frame to the CSV file."""
-      if self.first_timestamp is None:
-         self.first_timestamp = message.timestamp
+    def _write_frame(
+        self,
+        writer,
+        message: can.Message,
+    ) -> None:
+        """Write one received CAN frame to the CSV file."""
 
-      relative_time = message.timestamp - self.first_timestamp 
+        receive_monotonic_time = (
+            time.monotonic()
+        )
 
-      writer.writerow([
-        f"{message.timestamp:.6f}",
-        f"{relative_time:.6f}",
-        message.arbitration_id,
-        str(message.is_extended_id).lower(),
-        message.dlc,
-        message.data.hex().upper(),
-        message.channel,
-        self.capture_id,
-        self.scenario,
-      ])
+        if self.first_timestamp is None:
+            self.first_timestamp = (
+                message.timestamp
+            )
+
+        if self.first_monotonic_time is None:
+            self.first_monotonic_time = (
+                receive_monotonic_time
+            )
+
+        relative_time = (
+            receive_monotonic_time
+            - self.first_monotonic_time
+        )
+
+        writer.writerow([
+            f"{message.timestamp:.6f}",
+            f"{relative_time:.6f}",
+            message.arbitration_id,
+            str(
+                message.is_extended_id
+            ).lower(),
+            message.dlc,
+            message.data.hex().upper(),
+            message.channel,
+            self.capture_id,
+            self.scenario,
+        ])
 
     def _validate_interface(self) -> None:
       """Check whether the configured CAN interface exists."""

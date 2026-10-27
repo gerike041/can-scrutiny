@@ -10,6 +10,7 @@ from can_scrutiny.attacks.spoofing import SpoofingAttack
 from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.features.processor import FeatureProcessor
 from can_scrutiny.dataset.builder import DatasetBuilder
+from can_scrutiny.experiments.runner import ExperimentRunner
 
 
 SCENARIOS = (
@@ -322,6 +323,281 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    experiment_parser = subparsers.add_parser(
+        "experiment",
+        help=(
+            "Run an automated CAN data collection "
+            "and dataset generation experiment."
+        ),
+    )
+
+    experiment_subparsers = (
+        experiment_parser.add_subparsers(
+            dest="experiment_command",
+            required=True,
+        )
+    )
+
+
+    def add_experiment_common_arguments(
+        parser,
+    ):
+        parser.add_argument(
+            "--capture-id",
+            required=True,
+            help="Unique identifier of the capture.",
+        )
+
+        parser.add_argument(
+            "--interface",
+            default="vcan0",
+            help="SocketCAN interface. Default: vcan0",
+        )
+
+        parser.add_argument(
+            "--duration",
+            type=float,
+            default=60.0,
+            help=(
+                "Total experiment duration in seconds. "
+                "Default: 60"
+            ),
+        )
+
+        parser.add_argument(
+            "--raw-directory",
+            default="data/raw",
+            help="Raw capture output directory.",
+        )
+
+        parser.add_argument(
+            "--processed-directory",
+            default="data/processed",
+            help="Processed feature output directory.",
+        )
+
+        parser.add_argument(
+            "--ground-truth-directory",
+            default="data/ground_truth",
+            help="Ground Truth output directory.",
+        )
+
+        parser.add_argument(
+            "--dataset-directory",
+            default="data/datasets",
+            help="Labeled dataset output directory.",
+        )
+
+        parser.add_argument(
+            "--timestamp-tolerance",
+            type=float,
+            default=0.005,
+            help=(
+                "Ground Truth matching tolerance "
+                "in seconds. Default: 0.005"
+            ),
+        )
+
+
+    def add_attack_experiment_arguments(
+        parser,
+    ):
+        parser.add_argument(
+            "--attack-run-id",
+            required=True,
+            help="Unique identifier of the attack run.",
+        )
+
+        parser.add_argument(
+            "--attack-start",
+            type=float,
+            default=15.0,
+            help=(
+                "Attack start time relative to the "
+                "experiment start. Default: 15"
+            ),
+        )
+
+
+    # ---------------------------------------------------------
+    # experiment normal
+    # ---------------------------------------------------------
+
+    experiment_normal_parser = (
+        experiment_subparsers.add_parser(
+            "normal",
+            help="Run a normal CAN traffic experiment.",
+        )
+    )
+
+    add_experiment_common_arguments(
+        experiment_normal_parser
+    )
+
+
+    # ---------------------------------------------------------
+    # experiment fuzzing
+    # ---------------------------------------------------------
+
+    experiment_fuzzing_parser = (
+        experiment_subparsers.add_parser(
+            "fuzzing",
+            help="Run an automated fuzzing experiment.",
+        )
+    )
+
+    add_experiment_common_arguments(
+        experiment_fuzzing_parser
+    )
+
+    add_attack_experiment_arguments(
+        experiment_fuzzing_parser
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--attack-duration",
+        type=float,
+        default=30.0,
+        help="Fuzzing duration in seconds. Default: 30",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.01,
+        help=(
+            "Delay between fuzzing frames "
+            "in seconds. Default: 0.01"
+        ),
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--id-min",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        default=0,
+        help="Minimum CAN identifier. Default: 0x0",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--id-max",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        default=0x7FF,
+        help="Maximum CAN identifier. Default: 0x7FF",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--payload-length",
+        type=int,
+        default=8,
+        help="Generated payload length. Default: 8",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional random seed.",
+    )
+
+
+    # ---------------------------------------------------------
+    # experiment replay
+    # ---------------------------------------------------------
+
+    experiment_replay_parser = (
+        experiment_subparsers.add_parser(
+            "replay",
+            help="Run an automated replay experiment.",
+        )
+    )
+
+    add_experiment_common_arguments(
+        experiment_replay_parser
+    )
+
+    add_attack_experiment_arguments(
+        experiment_replay_parser
+    )
+
+    experiment_replay_parser.add_argument(
+        "--source-file",
+        required=True,
+        help=(
+            "Raw CAN capture used as the "
+            "replay attack source."
+        ),
+    )
+
+    experiment_replay_parser.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Replay speed multiplier. Default: 1.0",
+    )
+
+
+    # ---------------------------------------------------------
+    # experiment spoofing
+    # ---------------------------------------------------------
+
+    experiment_spoofing_parser = (
+        experiment_subparsers.add_parser(
+            "spoofing",
+            help="Run an automated spoofing experiment.",
+        )
+    )
+
+    add_experiment_common_arguments(
+        experiment_spoofing_parser
+    )
+
+    add_attack_experiment_arguments(
+        experiment_spoofing_parser
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--attack-duration",
+        type=float,
+        default=30.0,
+        help="Spoofing duration in seconds. Default: 30",
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.1,
+        help=(
+            "Delay between spoofed frames "
+            "in seconds. Default: 0.1"
+        ),
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--arbitration-id",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        required=True,
+        help=(
+            "CAN arbitration identifier. "
+            "Decimal or hexadecimal."
+        ),
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--data",
+        required=True,
+        help="Spoofed CAN payload as hexadecimal.",
+    )
+
+
     return parser
 
 def main() -> None:
@@ -460,6 +736,150 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
+    if args.command == "experiment":
+        try:
+            runner = ExperimentRunner(
+                raw_directory=(
+                    args.raw_directory
+                ),
+                processed_directory=(
+                    args.processed_directory
+                ),
+                ground_truth_directory=(
+                    args.ground_truth_directory
+                ),
+                dataset_directory=(
+                    args.dataset_directory
+                ),
+                timestamp_tolerance=(
+                    args.timestamp_tolerance
+                ),
+            )
+
+            if (
+                args.experiment_command
+                == "normal"
+            ):
+                result = runner.run_normal(
+                    capture_id=args.capture_id,
+                    duration=args.duration,
+                    interface=args.interface,
+                )
+
+            elif (
+                args.experiment_command
+                == "fuzzing"
+            ):
+                result = runner.run_fuzzing(
+                    capture_id=args.capture_id,
+                    attack_run_id=(
+                        args.attack_run_id
+                    ),
+                    duration=args.duration,
+                    attack_start=(
+                        args.attack_start
+                    ),
+                    attack_duration=(
+                        args.attack_duration
+                    ),
+                    interval=args.interval,
+                    interface=args.interface,
+                    id_min=args.id_min,
+                    id_max=args.id_max,
+                    payload_length=(
+                        args.payload_length
+                    ),
+                    seed=args.seed,
+                )
+
+            elif (
+                args.experiment_command
+                == "replay"
+            ):
+                result = runner.run_replay(
+                    capture_id=args.capture_id,
+                    attack_run_id=(
+                        args.attack_run_id
+                    ),
+                    source_file=(
+                        args.source_file
+                    ),
+                    duration=args.duration,
+                    attack_start=(
+                        args.attack_start
+                    ),
+                    speed=args.speed,
+                    interface=args.interface,
+                )
+
+            elif (
+                args.experiment_command
+                == "spoofing"
+            ):
+                result = runner.run_spoofing(
+                    capture_id=args.capture_id,
+                    attack_run_id=(
+                        args.attack_run_id
+                    ),
+                    arbitration_id=(
+                        args.arbitration_id
+                    ),
+                    data=args.data,
+                    duration=args.duration,
+                    attack_start=(
+                        args.attack_start
+                    ),
+                    attack_duration=(
+                        args.attack_duration
+                    ),
+                    interval=args.interval,
+                    interface=args.interface,
+                )
+
+            else:
+                raise RuntimeError(
+                    "Unsupported experiment command."
+                )
+
+            print(
+                "Experiment completed successfully."
+            )
+
+            print(
+                f"Raw capture: "
+                f"{result.raw_file}"
+            )
+
+            if result.ground_truth_files:
+                for ground_truth_file in (
+                    result.ground_truth_files
+                ):
+                    print(
+                        "Ground Truth: "
+                        f"{ground_truth_file}"
+                    )
+
+            print(
+                "Processed features: "
+                f"{result.processed_file}"
+            )
+
+            print(
+                f"Dataset: "
+                f"{result.dataset_file}"
+            )
+
+        except (
+            RuntimeError,
+            ValueError,
+        ) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    return
 
 if __name__ == "__main__": # Atomated start protection.
     main()

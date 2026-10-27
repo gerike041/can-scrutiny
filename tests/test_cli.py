@@ -1,4 +1,6 @@
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -1198,3 +1200,496 @@ def test_invalid_dataset_timestamp_tolerance_is_user_friendly(
         "ERROR: timestamp_tolerance cannot be negative."
         in captured.err
     )
+
+def create_experiment_result(
+    capture_id,
+    scenario,
+    ground_truth_files=(),
+):
+    return SimpleNamespace(
+        capture_id=capture_id,
+        scenario=scenario,
+        raw_file=Path(
+            f"data/raw/{capture_id}.csv"
+        ),
+        processed_file=Path(
+            "data/processed/"
+            f"{capture_id}_features.csv"
+        ),
+        dataset_file=Path(
+            "data/datasets/"
+            f"{capture_id}_dataset.csv"
+        ),
+        ground_truth_files=tuple(
+            ground_truth_files
+        ),
+    )
+
+
+class FakeExperimentRunner:
+    def __init__(self):
+        self.calls = []
+
+    def run_normal(
+        self,
+        **kwargs,
+    ):
+        self.calls.append(
+            (
+                "normal",
+                kwargs,
+            )
+        )
+
+        return create_experiment_result(
+            capture_id=kwargs[
+                "capture_id"
+            ],
+            scenario="normal",
+        )
+
+    def run_fuzzing(
+        self,
+        **kwargs,
+    ):
+        self.calls.append(
+            (
+                "fuzzing",
+                kwargs,
+            )
+        )
+
+        return create_experiment_result(
+            capture_id=kwargs[
+                "capture_id"
+            ],
+            scenario="fuzzing",
+            ground_truth_files=[
+                Path(
+                    "data/ground_truth/"
+                    f"{kwargs['attack_run_id']}.csv"
+                )
+            ],
+        )
+
+    def run_replay(
+        self,
+        **kwargs,
+    ):
+        self.calls.append(
+            (
+                "replay",
+                kwargs,
+            )
+        )
+
+        return create_experiment_result(
+            capture_id=kwargs[
+                "capture_id"
+            ],
+            scenario="replay",
+            ground_truth_files=[
+                Path(
+                    "data/ground_truth/"
+                    f"{kwargs['attack_run_id']}.csv"
+                )
+            ],
+        )
+
+    def run_spoofing(
+        self,
+        **kwargs,
+    ):
+        self.calls.append(
+            (
+                "spoofing",
+                kwargs,
+            )
+        )
+
+        return create_experiment_result(
+            capture_id=kwargs[
+                "capture_id"
+            ],
+            scenario="spoofing",
+            ground_truth_files=[
+                Path(
+                    "data/ground_truth/"
+                    f"{kwargs['attack_run_id']}.csv"
+                )
+            ],
+        )
+
+
+def install_fake_experiment_runner(
+    monkeypatch,
+):
+    runner = FakeExperimentRunner()
+
+    constructor_arguments = []
+
+    def fake_constructor(
+        **kwargs,
+    ):
+        constructor_arguments.append(
+            kwargs
+        )
+
+        return runner
+
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        fake_constructor,
+    )
+
+    return (
+        runner,
+        constructor_arguments,
+    )
+
+
+def test_experiment_normal_cli(
+    monkeypatch,
+    capsys,
+):
+    (
+        runner,
+        constructor_arguments,
+    ) = install_fake_experiment_runner(
+        monkeypatch
+    )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+            "normal",
+            "--capture-id",
+            "normal_001",
+        ],
+    )
+
+    cli.main()
+
+    assert len(
+        constructor_arguments
+    ) == 1
+
+    assert constructor_arguments[0] == {
+        "raw_directory":
+            "data/raw",
+        "processed_directory":
+            "data/processed",
+        "ground_truth_directory":
+            "data/ground_truth",
+        "dataset_directory":
+            "data/datasets",
+        "timestamp_tolerance":
+            0.005,
+    }
+
+    assert runner.calls == [
+        (
+            "normal",
+            {
+                "capture_id":
+                    "normal_001",
+                "duration":
+                    60.0,
+                "interface":
+                    "vcan0",
+            },
+        )
+    ]
+
+    output = (
+        capsys.readouterr()
+        .out
+    )
+
+    assert (
+        "Experiment completed successfully."
+        in output
+    )
+
+    assert (
+        "normal_001_dataset.csv"
+        in output
+    )
+
+
+def test_experiment_fuzzing_cli(
+    monkeypatch,
+):
+    (
+        runner,
+        _,
+    ) = install_fake_experiment_runner(
+        monkeypatch
+    )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+            "fuzzing",
+            "--capture-id",
+            "fuzzing_001",
+            "--attack-run-id",
+            "fuzz_run_001",
+            "--interface",
+            "vcan1",
+            "--duration",
+            "90",
+            "--attack-start",
+            "20",
+            "--attack-duration",
+            "40",
+            "--interval",
+            "0.02",
+            "--id-min",
+            "0x100",
+            "--id-max",
+            "0x200",
+            "--payload-length",
+            "6",
+            "--seed",
+            "123",
+        ],
+    )
+
+    cli.main()
+
+    assert runner.calls == [
+        (
+            "fuzzing",
+            {
+                "capture_id":
+                    "fuzzing_001",
+                "attack_run_id":
+                    "fuzz_run_001",
+                "duration":
+                    90.0,
+                "attack_start":
+                    20.0,
+                "attack_duration":
+                    40.0,
+                "interval":
+                    0.02,
+                "interface":
+                    "vcan1",
+                "id_min":
+                    0x100,
+                "id_max":
+                    0x200,
+                "payload_length":
+                    6,
+                "seed":
+                    123,
+            },
+        )
+    ]
+
+
+def test_experiment_replay_cli(
+    monkeypatch,
+):
+    (
+        runner,
+        _,
+    ) = install_fake_experiment_runner(
+        monkeypatch
+    )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+            "replay",
+            "--capture-id",
+            "replay_001",
+            "--attack-run-id",
+            "replay_run_001",
+            "--source-file",
+            "data/raw/normal_001.csv",
+            "--duration",
+            "80",
+            "--attack-start",
+            "10",
+            "--speed",
+            "2.0",
+        ],
+    )
+
+    cli.main()
+
+    assert runner.calls == [
+        (
+            "replay",
+            {
+                "capture_id":
+                    "replay_001",
+                "attack_run_id":
+                    "replay_run_001",
+                "source_file":
+                    "data/raw/normal_001.csv",
+                "duration":
+                    80.0,
+                "attack_start":
+                    10.0,
+                "speed":
+                    2.0,
+                "interface":
+                    "vcan0",
+            },
+        )
+    ]
+
+
+def test_experiment_spoofing_cli(
+    monkeypatch,
+):
+    (
+        runner,
+        _,
+    ) = install_fake_experiment_runner(
+        monkeypatch
+    )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+            "spoofing",
+            "--capture-id",
+            "spoofing_001",
+            "--attack-run-id",
+            "spoof_run_001",
+            "--arbitration-id",
+            "0x244",
+            "--data",
+            "FFFFFFFFFFFFFFFF",
+            "--duration",
+            "60",
+            "--attack-start",
+            "15",
+            "--attack-duration",
+            "30",
+            "--interval",
+            "0.1",
+        ],
+    )
+
+    cli.main()
+
+    assert runner.calls == [
+        (
+            "spoofing",
+            {
+                "capture_id":
+                    "spoofing_001",
+                "attack_run_id":
+                    "spoof_run_001",
+                "arbitration_id":
+                    0x244,
+                "data":
+                    "FFFFFFFFFFFFFFFF",
+                "duration":
+                    60.0,
+                "attack_start":
+                    15.0,
+                "attack_duration":
+                    30.0,
+                "interval":
+                    0.1,
+                "interface":
+                    "vcan0",
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        RuntimeError(
+            "experiment failed"
+        ),
+        ValueError(
+            "invalid experiment"
+        ),
+    ],
+)
+def test_experiment_cli_errors_are_user_friendly(
+    monkeypatch,
+    capsys,
+    exception,
+):
+    class FailingRunner:
+        def run_normal(
+            self,
+            **kwargs,
+        ):
+            raise exception
+
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        lambda **kwargs: (
+            FailingRunner()
+        ),
+    )
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+            "normal",
+            "--capture-id",
+            "normal_001",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    assert error.value.code == 1
+
+    captured = (
+        capsys.readouterr()
+    )
+
+    assert "ERROR:" in (
+        captured.err
+    )
+
+    assert str(
+        exception
+    ) in captured.err
+
+
+def test_experiment_requires_subcommand(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "can-scrutiny",
+            "experiment",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    assert error.value.code == 2

@@ -203,7 +203,7 @@ class FeatureProcessor:
 
         features = self.extractor.extract(
             message=message,
-            timestamp=timestamp,
+            timestamp=relative_time,
         )
 
         processed_row = {

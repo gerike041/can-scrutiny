@@ -41,39 +41,66 @@ def test_write_first_frame():
         "test_001",
         "normal",
     ]
-def test_relative_time_between_frames():
+def test_relative_time_between_frames(
+    monkeypatch,
+):
     collector = CANCollector(
         interface="vcan0",
-        capture_id="test_001",
+        capture_id="test_capture",
         scenario="normal",
     )
 
+    monotonic_values = iter(
+        [
+            100.0,
+            100.25,
+        ]
+    )
+
+    monkeypatch.setattr(
+        "can_scrutiny.acquisition.collector.time.monotonic",
+        lambda: next(monotonic_values),
+    )
+
     first_message = can.Message(
-        timestamp=100.5,
+        timestamp=1000.0,
         arbitration_id=0x123,
         is_extended_id=False,
-        dlc=1,
         data=[0x11],
         channel="vcan0",
     )
 
     second_message = can.Message(
-        timestamp=100.75,
-        arbitration_id=0x123,
+        timestamp=1000.25,
+        arbitration_id=0x124,
         is_extended_id=False,
-        dlc=1,
         data=[0x22],
         channel="vcan0",
     )
 
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
+    output = io.StringIO(
+        newline=""
+    )
 
-    collector._write_frame(writer, first_message)
-    collector._write_frame(writer, second_message)
+    writer = csv.writer(
+        output
+    )
+
+    collector._write_frame(
+        writer,
+        first_message,
+    )
+
+    collector._write_frame(
+        writer,
+        second_message,
+    )
 
     output.seek(0)
-    rows = list(csv.reader(output))
+
+    rows = list(
+        csv.reader(output)
+    )
 
     assert rows[0][1] == "0.000000"
     assert rows[1][1] == "0.250000"
@@ -95,3 +122,71 @@ def test_missing_interface_raises_clear_error(monkeypatch):
         collector._validate_interface()
 
     assert "CAN interface 'vcan0' was not found." in str(error.value)
+def test_relative_time_remains_monotonic_when_can_timestamp_goes_backwards(
+    monkeypatch,
+):
+    collector = CANCollector(
+        interface="vcan0",
+        capture_id="test_capture",
+        scenario="normal",
+    )
+
+    monotonic_values = iter(
+        [
+            200.0,
+            200.01,
+        ]
+    )
+
+    monkeypatch.setattr(
+        "can_scrutiny.acquisition.collector.time.monotonic",
+        lambda: next(monotonic_values),
+    )
+
+    first_message = can.Message(
+        timestamp=1000.000001,
+        arbitration_id=0x123,
+        is_extended_id=False,
+        data=[0x11],
+        channel="vcan0",
+    )
+
+    second_message = can.Message(
+        timestamp=1000.000000,
+        arbitration_id=0x124,
+        is_extended_id=False,
+        data=[0x22],
+        channel="vcan0",
+    )
+
+    output = io.StringIO(
+        newline=""
+    )
+
+    writer = csv.writer(
+        output
+    )
+
+    collector._write_frame(
+        writer,
+        first_message,
+    )
+
+    collector._write_frame(
+        writer,
+        second_message,
+    )
+
+    output.seek(0)
+
+    rows = list(
+        csv.reader(output)
+    )
+
+    # Original CAN timestamps are preserved.
+    assert rows[0][0] == "1000.000001"
+    assert rows[1][0] == "1000.000000"
+
+    # Relative time remains monotonic.
+    assert rows[0][1] == "0.000000"
+    assert rows[1][1] == "0.010000"
