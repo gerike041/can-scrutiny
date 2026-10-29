@@ -19,6 +19,7 @@ from can_scrutiny.experiments.runner import (
 
 # See if test can have a base class to prevent code repeate
 
+
 def test_collect_parser_arguments():
     parser = cli.create_parser()
 
@@ -95,7 +96,11 @@ def test_main_starts_collector(monkeypatch):
         def start(self):
             created["started"] = True
 
-    monkeypatch.setattr(cli, "CANCollector", FakeCollector)
+    monkeypatch.setattr(
+        cli,
+        "CANCollector",
+        FakeCollector,
+    )
 
     monkeypatch.setattr(
         sys,
@@ -119,7 +124,10 @@ def test_main_starts_collector(monkeypatch):
     assert created["started"] is True
 
 
-def test_runtime_error_is_user_friendly(monkeypatch, capsys):
+def test_runtime_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
     class FakeCollector:
         def __init__(
             self,
@@ -133,7 +141,11 @@ def test_runtime_error_is_user_friendly(monkeypatch, capsys):
         def start(self):
             raise RuntimeError("CAN interface 'vcan0' was not found.")
 
-    monkeypatch.setattr(cli, "CANCollector", FakeCollector)
+    monkeypatch.setattr(
+        cli,
+        "CANCollector",
+        FakeCollector,
+    )
 
     monkeypatch.setattr(
         sys,
@@ -156,6 +168,7 @@ def test_runtime_error_is_user_friendly(monkeypatch, capsys):
     captured = capsys.readouterr()
 
     assert "ERROR: CAN interface 'vcan0' was not found." in captured.err
+
 
 def test_fuzzing_parser_arguments():
     parser = cli.create_parser()
@@ -223,11 +236,16 @@ def test_fuzzing_parser_defaults():
     assert args.seed is None
 
 
-def test_main_executes_fuzzing_attack(monkeypatch):
+def test_main_executes_fuzzing_attack(
+    monkeypatch,
+):
     created = {}
 
     class FakeFuzzingAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
             created["executed"] = False
 
@@ -280,7 +298,10 @@ def test_fuzzing_error_is_user_friendly(
     capsys,
 ):
     class FakeFuzzingAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             pass
 
         def execute(self):
@@ -312,7 +333,9 @@ def test_fuzzing_error_is_user_friendly(
     captured = capsys.readouterr()
 
     assert error.value.code == 1
+
     assert "ERROR: Fuzzing attack failed" in captured.err
+
 
 def test_replay_parser_arguments():
     parser = cli.create_parser()
@@ -364,11 +387,16 @@ def test_replay_parser_defaults():
     assert args.speed == 1.0
 
 
-def test_main_executes_replay_attack(monkeypatch):
+def test_main_executes_replay_attack(
+    monkeypatch,
+):
     created = {}
 
     class FakeReplayAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
             created["executed"] = False
 
@@ -407,7 +435,7 @@ def test_main_executes_replay_attack(monkeypatch):
         "interface": "vcan0",
         "capture_id": "replay_test_001",
         "attack_run_id": "replay_001",
-        "source_file": "data/raw/normal_001.csv",
+        "source_file": ("data/raw/normal_001.csv"),
         "speed": 2.0,
     }
 
@@ -417,7 +445,10 @@ def test_replay_error_is_user_friendly(
     capsys,
 ):
     class FakeReplayAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             pass
 
         def execute(self):
@@ -451,7 +482,9 @@ def test_replay_error_is_user_friendly(
     captured = capsys.readouterr()
 
     assert error.value.code == 1
+
     assert "ERROR: Replay attack failed" in captured.err
+
 
 def test_spoofing_parser_arguments():
     parser = cli.create_parser()
@@ -519,11 +552,16 @@ def test_spoofing_parser_defaults():
     assert args.data == bytes.fromhex("11223344")
 
 
-def test_main_executes_spoofing_attack(monkeypatch):
+def test_main_executes_spoofing_attack(
+    monkeypatch,
+):
     created = {}
 
     class FakeSpoofingAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
             created["executed"] = False
 
@@ -579,7 +617,10 @@ def test_spoofing_error_is_user_friendly(
     capsys,
 ):
     class FakeSpoofingAttack:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             pass
 
         def execute(self):
@@ -615,6 +656,7 @@ def test_spoofing_error_is_user_friendly(
     captured = capsys.readouterr()
 
     assert error.value.code == 1
+
     assert "ERROR: Spoofing attack failed" in captured.err
 
 
@@ -639,10 +681,15 @@ def test_spoofing_parser_rejects_invalid_hex_data():
 
     assert error.value.code == 2
 
-def test_main_runs_setup_vcan(monkeypatch):
+
+def test_main_runs_setup_vcan(
+    monkeypatch,
+):
     called = {}
 
-    def fake_setup_vcan(interface):
+    def fake_setup_vcan(
+        interface,
+    ):
         called["interface"] = interface
 
     monkeypatch.setattr(
@@ -663,6 +710,7 @@ def test_main_runs_setup_vcan(monkeypatch):
     cli.main()
 
     assert called["interface"] == "vcan0"
+
 
 def test_features_parser_arguments():
     parser = cli.create_parser()
@@ -701,11 +749,16 @@ def test_features_parser_defaults():
     assert args.output_file is None
 
 
-def test_main_executes_feature_processor(monkeypatch):
+def test_main_executes_feature_processor(
+    monkeypatch,
+):
     created = {}
 
     class FakeFeatureProcessor:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
             created["processed"] = False
 
@@ -718,7 +771,7 @@ def test_main_executes_feature_processor(monkeypatch):
             created["source_file"] = source_file
             created["output_file"] = output_file
 
-            return "data/processed/manual_test_002_features.csv"
+            return "data/processed/" "manual_test_002_features.csv"
 
     monkeypatch.setattr(
         cli,
@@ -744,15 +797,22 @@ def test_main_executes_feature_processor(monkeypatch):
     }
 
     assert created["processed"] is True
+
     assert created["source_file"] == "data/raw/manual_test_002.csv"
+
     assert created["output_file"] is None
 
 
-def test_main_passes_custom_feature_output_options(monkeypatch):
+def test_main_passes_custom_feature_output_options(
+    monkeypatch,
+):
     created = {}
 
     class FakeFeatureProcessor:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
 
         def process_file(
@@ -792,13 +852,9 @@ def test_main_passes_custom_feature_output_options(monkeypatch):
         "output_directory": "results/features",
     }
 
-    assert created["source_file"] == (
-        "data/raw/manual_test_002.csv"
-    )
+    assert created["source_file"] == ("data/raw/manual_test_002.csv")
 
-    assert created["output_file"] == (
-        "results/features/custom.csv"
-    )
+    assert created["output_file"] == ("results/features/custom.csv")
 
 
 def test_feature_processing_error_is_user_friendly(
@@ -806,7 +862,10 @@ def test_feature_processing_error_is_user_friendly(
     capsys,
 ):
     class FakeFeatureProcessor:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             pass
 
         def process_file(
@@ -814,9 +873,7 @@ def test_feature_processing_error_is_user_friendly(
             source_file,
             output_file=None,
         ):
-            raise RuntimeError(
-                "Feature extraction failed"
-            )
+            raise RuntimeError("Feature extraction failed")
 
     monkeypatch.setattr(
         cli,
@@ -842,10 +899,8 @@ def test_feature_processing_error_is_user_friendly(
 
     assert error.value.code == 1
 
-    assert (
-        "ERROR: Feature extraction failed"
-        in captured.err
-    )
+    assert "ERROR: Feature extraction failed" in captured.err
+
 
 def test_dataset_parser_arguments():
     parser = cli.create_parser()
@@ -870,26 +925,18 @@ def test_dataset_parser_arguments():
 
     assert args.command == "dataset"
 
-    assert args.processed_file == (
-        "data/processed/capture_001_features.csv"
-    )
+    assert args.processed_file == ("data/processed/" "capture_001_features.csv")
 
     assert args.ground_truth == [
         "data/ground_truth/fuzz_001.csv",
         "data/ground_truth/spoof_001.csv",
     ]
 
-    assert args.output_directory == (
-        "results/datasets"
-    )
+    assert args.output_directory == ("results/datasets")
 
-    assert args.output_file == (
-        "results/datasets/custom.csv"
-    )
+    assert args.output_file == ("results/datasets/custom.csv")
 
-    assert args.timestamp_tolerance == pytest.approx(
-        0.01
-    )
+    assert args.timestamp_tolerance == pytest.approx(0.01)
 
 
 def test_dataset_parser_defaults():
@@ -903,21 +950,15 @@ def test_dataset_parser_defaults():
         ]
     )
 
-    assert args.processed_file == (
-        "data/processed/normal_001_features.csv"
-    )
+    assert args.processed_file == ("data/processed/" "normal_001_features.csv")
 
     assert args.ground_truth is None
 
-    assert args.output_directory == (
-        "data/datasets"
-    )
+    assert args.output_directory == ("data/datasets")
 
     assert args.output_file is None
 
-    assert args.timestamp_tolerance == pytest.approx(
-        0.005
-    )
+    assert args.timestamp_tolerance == pytest.approx(0.005)
 
 
 def test_main_executes_dataset_builder(
@@ -926,7 +967,10 @@ def test_main_executes_dataset_builder(
     created = {}
 
     class FakeDatasetBuilder:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
             created["built"] = False
 
@@ -938,22 +982,13 @@ def test_main_executes_dataset_builder(
         ):
             created["built"] = True
 
-            created[
-                "processed_file"
-            ] = processed_file
+            created["processed_file"] = processed_file
 
-            created[
-                "ground_truth_files"
-            ] = ground_truth_files
+            created["ground_truth_files"] = ground_truth_files
 
-            created[
-                "output_file"
-            ] = output_file
+            created["output_file"] = output_file
 
-            return (
-                "data/datasets/"
-                "capture_001_dataset.csv"
-            )
+            return "data/datasets/" "capture_001_dataset.csv"
 
     monkeypatch.setattr(
         cli,
@@ -981,9 +1016,7 @@ def test_main_executes_dataset_builder(
 
     assert created["built"] is True
 
-    assert created["processed_file"] == (
-        "data/processed/capture_001_features.csv"
-    )
+    assert created["processed_file"] == ("data/processed/" "capture_001_features.csv")
 
     assert created["ground_truth_files"] is None
 
@@ -996,7 +1029,10 @@ def test_main_passes_ground_truth_files_to_dataset_builder(
     created = {}
 
     class FakeDatasetBuilder:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
 
         def build(
@@ -1005,22 +1041,13 @@ def test_main_passes_ground_truth_files_to_dataset_builder(
             ground_truth_files=None,
             output_file=None,
         ):
-            created[
-                "processed_file"
-            ] = processed_file
+            created["processed_file"] = processed_file
 
-            created[
-                "ground_truth_files"
-            ] = ground_truth_files
+            created["ground_truth_files"] = ground_truth_files
 
-            created[
-                "output_file"
-            ] = output_file
+            created["output_file"] = output_file
 
-            return (
-                "data/datasets/"
-                "capture_001_dataset.csv"
-            )
+            return "data/datasets/" "capture_001_dataset.csv"
 
     monkeypatch.setattr(
         cli,
@@ -1045,9 +1072,7 @@ def test_main_passes_ground_truth_files_to_dataset_builder(
 
     cli.main()
 
-    assert created[
-        "ground_truth_files"
-    ] == [
+    assert created["ground_truth_files"] == [
         "data/ground_truth/fuzz_001.csv",
         "data/ground_truth/spoof_001.csv",
     ]
@@ -1059,7 +1084,10 @@ def test_main_passes_custom_dataset_options(
     created = {}
 
     class FakeDatasetBuilder:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             created["parameters"] = kwargs
 
         def build(
@@ -1068,21 +1096,13 @@ def test_main_passes_custom_dataset_options(
             ground_truth_files=None,
             output_file=None,
         ):
-            created[
-                "processed_file"
-            ] = processed_file
+            created["processed_file"] = processed_file
 
-            created[
-                "ground_truth_files"
-            ] = ground_truth_files
+            created["ground_truth_files"] = ground_truth_files
 
-            created[
-                "output_file"
-            ] = output_file
+            created["output_file"] = output_file
 
-            return (
-                "results/datasets/custom.csv"
-            )
+            return "results/datasets/custom.csv"
 
     monkeypatch.setattr(
         cli,
@@ -1114,9 +1134,7 @@ def test_main_passes_custom_dataset_options(
         "timestamp_tolerance": 0.01,
     }
 
-    assert created["output_file"] == (
-        "results/datasets/custom.csv"
-    )
+    assert created["output_file"] == ("results/datasets/custom.csv")
 
 
 def test_dataset_generation_error_is_user_friendly(
@@ -1124,7 +1142,10 @@ def test_dataset_generation_error_is_user_friendly(
     capsys,
 ):
     class FakeDatasetBuilder:
-        def __init__(self, **kwargs):
+        def __init__(
+            self,
+            **kwargs,
+        ):
             pass
 
         def build(
@@ -1133,9 +1154,7 @@ def test_dataset_generation_error_is_user_friendly(
             ground_truth_files=None,
             output_file=None,
         ):
-            raise RuntimeError(
-                "Dataset generation failed"
-            )
+            raise RuntimeError("Dataset generation failed")
 
     monkeypatch.setattr(
         cli,
@@ -1154,19 +1173,14 @@ def test_dataset_generation_error_is_user_friendly(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     captured = capsys.readouterr()
 
     assert error.value.code == 1
 
-    assert (
-        "ERROR: Dataset generation failed"
-        in captured.err
-    )
+    assert "ERROR: Dataset generation failed" in captured.err
 
 
 def test_invalid_dataset_timestamp_tolerance_is_user_friendly(
@@ -1174,10 +1188,11 @@ def test_invalid_dataset_timestamp_tolerance_is_user_friendly(
     capsys,
 ):
     class FakeDatasetBuilder:
-        def __init__(self, **kwargs):
-            raise ValueError(
-                "timestamp_tolerance cannot be negative."
-            )
+        def __init__(
+            self,
+            **kwargs,
+        ):
+            raise ValueError("timestamp_tolerance cannot be negative.")
 
     monkeypatch.setattr(
         cli,
@@ -1198,19 +1213,15 @@ def test_invalid_dataset_timestamp_tolerance_is_user_friendly(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     captured = capsys.readouterr()
 
     assert error.value.code == 1
 
-    assert (
-        "ERROR: timestamp_tolerance cannot be negative."
-        in captured.err
-    )
+    assert "ERROR: timestamp_tolerance " "cannot be negative." in captured.err
+
 
 def create_experiment_result(
     capture_id,
@@ -1220,20 +1231,10 @@ def create_experiment_result(
     return SimpleNamespace(
         capture_id=capture_id,
         scenario=scenario,
-        raw_file=Path(
-            f"data/raw/{capture_id}.csv"
-        ),
-        processed_file=Path(
-            "data/processed/"
-            f"{capture_id}_features.csv"
-        ),
-        dataset_file=Path(
-            "data/datasets/"
-            f"{capture_id}_dataset.csv"
-        ),
-        ground_truth_files=tuple(
-            ground_truth_files
-        ),
+        raw_file=Path(f"data/raw/{capture_id}.csv"),
+        processed_file=Path("data/processed/" f"{capture_id}_features.csv"),
+        dataset_file=Path("data/datasets/" f"{capture_id}_dataset.csv"),
+        ground_truth_files=tuple(ground_truth_files),
     )
 
 
@@ -1253,9 +1254,7 @@ class FakeExperimentRunner:
         )
 
         return create_experiment_result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="normal",
         )
 
@@ -1271,15 +1270,10 @@ class FakeExperimentRunner:
         )
 
         return create_experiment_result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="fuzzing",
             ground_truth_files=[
-                Path(
-                    "data/ground_truth/"
-                    f"{kwargs['attack_run_id']}.csv"
-                )
+                Path("data/ground_truth/" f"{kwargs['attack_run_id']}.csv")
             ],
         )
 
@@ -1295,15 +1289,10 @@ class FakeExperimentRunner:
         )
 
         return create_experiment_result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="replay",
             ground_truth_files=[
-                Path(
-                    "data/ground_truth/"
-                    f"{kwargs['attack_run_id']}.csv"
-                )
+                Path("data/ground_truth/" f"{kwargs['attack_run_id']}.csv")
             ],
         )
 
@@ -1319,15 +1308,10 @@ class FakeExperimentRunner:
         )
 
         return create_experiment_result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="spoofing",
             ground_truth_files=[
-                Path(
-                    "data/ground_truth/"
-                    f"{kwargs['attack_run_id']}.csv"
-                )
+                Path("data/ground_truth/" f"{kwargs['attack_run_id']}.csv")
             ],
         )
 
@@ -1342,9 +1326,7 @@ def install_fake_experiment_runner(
     def fake_constructor(
         **kwargs,
     ):
-        constructor_arguments.append(
-            kwargs
-        )
+        constructor_arguments.append(kwargs)
 
         return runner
 
@@ -1367,9 +1349,7 @@ def test_experiment_normal_cli(
     (
         runner,
         constructor_arguments,
-    ) = install_fake_experiment_runner(
-        monkeypatch
-    )
+    ) = install_fake_experiment_runner(monkeypatch)
 
     monkeypatch.setattr(
         "sys.argv",
@@ -1384,51 +1364,32 @@ def test_experiment_normal_cli(
 
     cli.main()
 
-    assert len(
-        constructor_arguments
-    ) == 1
+    assert len(constructor_arguments) == 1
 
     assert constructor_arguments[0] == {
-        "raw_directory":
-            "data/raw",
-        "processed_directory":
-            "data/processed",
-        "ground_truth_directory":
-            "data/ground_truth",
-        "dataset_directory":
-            "data/datasets",
-        "timestamp_tolerance":
-            0.005,
+        "raw_directory": "data/raw",
+        "processed_directory": "data/processed",
+        "ground_truth_directory": "data/ground_truth",
+        "dataset_directory": "data/datasets",
+        "timestamp_tolerance": 0.005,
     }
 
     assert runner.calls == [
         (
             "normal",
             {
-                "capture_id":
-                    "normal_001",
-                "duration":
-                    60.0,
-                "interface":
-                    "vcan0",
+                "capture_id": "normal_001",
+                "duration": 60.0,
+                "interface": "vcan0",
             },
         )
     ]
 
-    output = (
-        capsys.readouterr()
-        .out
-    )
+    output = capsys.readouterr().out
 
-    assert (
-        "Experiment completed successfully."
-        in output
-    )
+    assert "Experiment completed successfully." in output
 
-    assert (
-        "normal_001_dataset.csv"
-        in output
-    )
+    assert "normal_001_dataset.csv" in output
 
 
 def test_experiment_fuzzing_cli(
@@ -1437,9 +1398,7 @@ def test_experiment_fuzzing_cli(
     (
         runner,
         _,
-    ) = install_fake_experiment_runner(
-        monkeypatch
-    )
+    ) = install_fake_experiment_runner(monkeypatch)
 
     monkeypatch.setattr(
         "sys.argv",
@@ -1478,28 +1437,17 @@ def test_experiment_fuzzing_cli(
         (
             "fuzzing",
             {
-                "capture_id":
-                    "fuzzing_001",
-                "attack_run_id":
-                    "fuzz_run_001",
-                "duration":
-                    90.0,
-                "attack_start":
-                    20.0,
-                "attack_duration":
-                    40.0,
-                "interval":
-                    0.02,
-                "interface":
-                    "vcan1",
-                "id_min":
-                    0x100,
-                "id_max":
-                    0x200,
-                "payload_length":
-                    6,
-                "seed":
-                    123,
+                "capture_id": "fuzzing_001",
+                "attack_run_id": "fuzz_run_001",
+                "duration": 90.0,
+                "attack_start": 20.0,
+                "attack_duration": 40.0,
+                "interval": 0.02,
+                "interface": "vcan1",
+                "id_min": 0x100,
+                "id_max": 0x200,
+                "payload_length": 6,
+                "seed": 123,
             },
         )
     ]
@@ -1511,9 +1459,7 @@ def test_experiment_replay_cli(
     (
         runner,
         _,
-    ) = install_fake_experiment_runner(
-        monkeypatch
-    )
+    ) = install_fake_experiment_runner(monkeypatch)
 
     monkeypatch.setattr(
         "sys.argv",
@@ -1542,20 +1488,13 @@ def test_experiment_replay_cli(
         (
             "replay",
             {
-                "capture_id":
-                    "replay_001",
-                "attack_run_id":
-                    "replay_run_001",
-                "source_file":
-                    "data/raw/normal_001.csv",
-                "duration":
-                    80.0,
-                "attack_start":
-                    10.0,
-                "speed":
-                    2.0,
-                "interface":
-                    "vcan0",
+                "capture_id": "replay_001",
+                "attack_run_id": "replay_run_001",
+                "source_file": "data/raw/normal_001.csv",
+                "duration": 80.0,
+                "attack_start": 10.0,
+                "speed": 2.0,
+                "interface": "vcan0",
             },
         )
     ]
@@ -1567,9 +1506,7 @@ def test_experiment_spoofing_cli(
     (
         runner,
         _,
-    ) = install_fake_experiment_runner(
-        monkeypatch
-    )
+    ) = install_fake_experiment_runner(monkeypatch)
 
     monkeypatch.setattr(
         "sys.argv",
@@ -1602,24 +1539,15 @@ def test_experiment_spoofing_cli(
         (
             "spoofing",
             {
-                "capture_id":
-                    "spoofing_001",
-                "attack_run_id":
-                    "spoof_run_001",
-                "arbitration_id":
-                    0x244,
-                "data":
-                    "FFFFFFFFFFFFFFFF",
-                "duration":
-                    60.0,
-                "attack_start":
-                    15.0,
-                "attack_duration":
-                    30.0,
-                "interval":
-                    0.1,
-                "interface":
-                    "vcan0",
+                "capture_id": "spoofing_001",
+                "attack_run_id": "spoof_run_001",
+                "arbitration_id": 0x244,
+                "data": "FFFFFFFFFFFFFFFF",
+                "duration": 60.0,
+                "attack_start": 15.0,
+                "attack_duration": 30.0,
+                "interval": 0.1,
+                "interface": "vcan0",
             },
         )
     ]
@@ -1628,12 +1556,8 @@ def test_experiment_spoofing_cli(
 @pytest.mark.parametrize(
     "exception",
     [
-        RuntimeError(
-            "experiment failed"
-        ),
-        ValueError(
-            "invalid experiment"
-        ),
+        RuntimeError("experiment failed"),
+        ValueError("invalid experiment"),
     ],
 )
 def test_experiment_cli_errors_are_user_friendly(
@@ -1651,9 +1575,7 @@ def test_experiment_cli_errors_are_user_friendly(
     monkeypatch.setattr(
         cli,
         "ExperimentRunner",
-        lambda **kwargs: (
-            FailingRunner()
-        ),
+        lambda **kwargs: (FailingRunner()),
     )
 
     monkeypatch.setattr(
@@ -1667,24 +1589,16 @@ def test_experiment_cli_errors_are_user_friendly(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     assert error.value.code == 1
 
-    captured = (
-        capsys.readouterr()
-    )
+    captured = capsys.readouterr()
 
-    assert "ERROR:" in (
-        captured.err
-    )
+    assert "ERROR:" in (captured.err)
 
-    assert str(
-        exception
-    ) in captured.err
+    assert str(exception) in captured.err
 
 
 def test_experiment_requires_subcommand(
@@ -1698,9 +1612,7 @@ def test_experiment_requires_subcommand(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     assert error.value.code == 2
@@ -1731,35 +1643,33 @@ class FakeTrainingDataConfigLoader:
         self,
         config_path: Path,
     ) -> FakeLoadedTrainingDataConfig:
-        self.loaded_paths.append(
-            config_path
-        )
+        self.loaded_paths.append(config_path)
 
         return FakeLoadedTrainingDataConfig()
 
 
 class FakeTrainingDataRunner:
     created_interfaces: list[str] = []
-    received_plans: list[
-        TrainingDataPlan
-    ] = []
+
+    received_plans: list[TrainingDataPlan] = []
+
+    received_callbacks: list = []
 
     def __init__(
         self,
         experiment_runner,
         interface: str = "vcan0",
+        before_capture=None,
     ) -> None:
-        self.created_interfaces.append(
-            interface
-        )
+        self.created_interfaces.append(interface)
+
+        self.received_callbacks.append(before_capture)
 
     def run_initial_collection(
         self,
         plan: TrainingDataPlan,
     ) -> TrainingDataCollectionResult:
-        self.received_plans.append(
-            plan
-        )
+        self.received_plans.append(plan)
 
         return TrainingDataCollectionResult(
             normal=(),
@@ -1767,13 +1677,50 @@ class FakeTrainingDataRunner:
         )
 
 
+def test_training_data_parser_non_interactive():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+            "--non-interactive",
+        ]
+    )
+
+    assert args.command == "training-data"
+
+    assert args.non_interactive is True
+
+
+def test_training_data_parser_is_interactive_by_default():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+        ]
+    )
+
+    assert args.command == "training-data"
+
+    assert args.non_interactive is False
+
+
 def test_cli_training_data_runs_collection(
     monkeypatch,
     capsys,
 ):
     FakeTrainingDataConfigLoader.loaded_paths.clear()
+
     FakeTrainingDataRunner.created_interfaces.clear()
+
     FakeTrainingDataRunner.received_plans.clear()
+
+    FakeTrainingDataRunner.received_callbacks.clear()
 
     monkeypatch.setattr(
         cli,
@@ -1806,58 +1753,71 @@ def test_cli_training_data_runs_collection(
 
     cli.main()
 
-    assert (
-        FakeTrainingDataConfigLoader.loaded_paths
-        == [
-            Path(
-                "config/training-data.yaml"
-            )
-        ]
-    )
+    assert FakeTrainingDataConfigLoader.loaded_paths == [
+        Path("config/training-data.yaml")
+    ]
 
-    assert (
-        FakeTrainingDataRunner.created_interfaces
-        == ["vcan0"]
-    )
+    assert FakeTrainingDataRunner.created_interfaces == ["vcan0"]
 
-    assert (
-        len(
-            FakeTrainingDataRunner.received_plans
-        )
-        == 1
-    )
+    assert len(FakeTrainingDataRunner.received_plans) == 1
+
+    assert FakeTrainingDataRunner.received_callbacks == [
+        cli.prompt_for_activity_profile
+    ]
 
     captured = capsys.readouterr()
 
-    assert (
-        "Training-data collection completed successfully."
-        in captured.out
+    assert "Training-data collection " "completed successfully." in captured.out
+
+    assert "Normal captures: 0" in captured.out
+
+    assert "Replay-source captures: 0" in captured.out
+
+    assert "Fuzzing captures: 0" in captured.out
+
+    assert "Spoofing captures: 0" in captured.out
+
+    assert "Replay captures: 0" in captured.out
+
+
+def test_cli_training_data_non_interactive_disables_prompt(
+    monkeypatch,
+):
+    FakeTrainingDataRunner.received_callbacks.clear()
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
     )
 
-    assert (
-        "Normal captures: 0"
-        in captured.out
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataRunner",
+        FakeTrainingDataRunner,
     )
 
-    assert (
-        "Replay-source captures: 0"
-        in captured.out
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        lambda: object(),
     )
 
-    assert (
-        "Fuzzing captures: 0"
-        in captured.out
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+            "--non-interactive",
+        ],
     )
 
-    assert (
-        "Spoofing captures: 0"
-        in captured.out
-    )
+    cli.main()
 
-    assert (
-        "Replay captures: 0"
-        in captured.out
-    )
+    assert FakeTrainingDataRunner.received_callbacks == [None]
 
 
 def test_cli_training_data_requires_config(
@@ -1872,9 +1832,7 @@ def test_cli_training_data_requires_config(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     assert error.value.code == 2
@@ -1887,15 +1845,9 @@ def make_fake_experiment_result(
     return ExperimentResult(
         capture_id=capture_id,
         scenario=scenario,
-        raw_file=Path(
-            f"data/raw/{capture_id}.csv"
-        ),
-        processed_file=Path(
-            f"data/processed/{capture_id}_features.csv"
-        ),
-        dataset_file=Path(
-            f"data/datasets/{capture_id}_dataset.csv"
-        ),
+        raw_file=Path(f"data/raw/{capture_id}.csv"),
+        processed_file=Path("data/processed/" f"{capture_id}_features.csv"),
+        dataset_file=Path("data/datasets/" f"{capture_id}_dataset.csv"),
         ground_truth_files=(),
     )
 
@@ -1905,9 +1857,7 @@ class FailingTrainingDataConfigLoader:
         self,
         config_path: Path,
     ):
-        raise ValueError(
-            "Invalid training-data configuration."
-        )
+        raise ValueError("Invalid training-data configuration.")
 
 
 def test_cli_training_data_reports_config_error(
@@ -1931,19 +1881,14 @@ def test_cli_training_data_reports_config_error(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     assert error.value.code == 1
 
     captured = capsys.readouterr()
 
-    assert (
-        "ERROR: Invalid training-data configuration."
-        in captured.err
-    )
+    assert "ERROR: Invalid training-data " "configuration." in captured.err
 
 
 class MissingTrainingDataConfigLoader:
@@ -1952,8 +1897,7 @@ class MissingTrainingDataConfigLoader:
         config_path: Path,
     ):
         raise FileNotFoundError(
-            "Training-data config does not exist: "
-            f"{config_path}"
+            "Training-data config does not exist: " f"{config_path}"
         )
 
 
@@ -1978,20 +1922,14 @@ def test_cli_training_data_reports_missing_config(
         ],
     )
 
-    with pytest.raises(
-        SystemExit
-    ) as error:
+    with pytest.raises(SystemExit) as error:
         cli.main()
 
     assert error.value.code == 1
 
     captured = capsys.readouterr()
 
-    assert (
-        "ERROR: Training-data config does not exist: "
-        "missing.yaml"
-        in captured.err
-    )
+    assert "ERROR: Training-data config " "does not exist: missing.yaml" in captured.err
 
 
 class PopulatedFakeTrainingDataRunner:
@@ -1999,6 +1937,7 @@ class PopulatedFakeTrainingDataRunner:
         self,
         experiment_runner,
         interface: str = "vcan0",
+        before_capture=None,
     ) -> None:
         pass
 
@@ -2074,6 +2013,7 @@ def test_cli_training_data_prints_collection_counts(
             "training-data",
             "--config",
             "config/training-data.yaml",
+            "--non-interactive",
         ],
     )
 
@@ -2082,7 +2022,11 @@ def test_cli_training_data_prints_collection_counts(
     captured = capsys.readouterr()
 
     assert "Normal captures: 1" in captured.out
+
     assert "Replay-source captures: 1" in captured.out
+
     assert "Fuzzing captures: 2" in captured.out
+
     assert "Spoofing captures: 1" in captured.out
+
     assert "Replay captures: 1" in captured.out
