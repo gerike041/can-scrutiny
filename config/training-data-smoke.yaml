@@ -1,0 +1,13 @@
+interface: vcan0
+
+normal:
+  prefix: smoke_normal
+  capture_count: 1
+  duration: 3.0
+  start_index: 1
+
+replay_sources:
+  prefix: smoke_replay_source
+  capture_count: 1
+  duration: 3.0
+  start_index: 1

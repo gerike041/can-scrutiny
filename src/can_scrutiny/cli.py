@@ -1,8 +1,9 @@
 import argparse
 import sys
 import subprocess
+from pathlib import Path
 
-# Refactor inports
+# Refactor imports
 from can_scrutiny.acquisition.collector import CANCollector
 from can_scrutiny.attacks.fuzzing import FuzzingAttack
 from can_scrutiny.attacks.replay import ReplayAttack
@@ -11,6 +12,12 @@ from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.features.processor import FeatureProcessor
 from can_scrutiny.dataset.builder import DatasetBuilder
 from can_scrutiny.experiments.runner import ExperimentRunner
+from can_scrutiny.experiments.training_config import (
+    TrainingDataConfigLoader,
+)
+from can_scrutiny.experiments.training_data import (
+    TrainingDataRunner,
+)
 
 
 SCENARIOS = (
@@ -336,6 +343,18 @@ def create_parser() -> argparse.ArgumentParser:
             dest="experiment_command",
             required=True,
         )
+    )
+
+    training_data_parser = subparsers.add_parser(
+        "training-data",
+        help="Run training-data collection from a YAML configuration.",
+    )
+
+    training_data_parser.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        help="Path to the training-data YAML configuration file.",
     )
 
 
@@ -872,6 +891,67 @@ def main() -> None:
         except (
             RuntimeError,
             ValueError,
+        ) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    if args.command == "training-data":
+        try:
+            config_loader = TrainingDataConfigLoader()
+
+            loaded_config = config_loader.load(
+                args.config
+            )
+
+            experiment_runner = ExperimentRunner()
+
+            training_data_runner = TrainingDataRunner(
+                experiment_runner=experiment_runner,
+                interface=loaded_config.interface,
+            )
+
+            result = (
+                training_data_runner.run_initial_collection(
+                    loaded_config.plan
+                )
+            )
+
+            print(
+                "Training-data collection completed successfully."
+            )
+
+            print(
+                f"Normal captures: "
+                f"{len(result.normal)}"
+            )
+
+            print(
+                f"Replay-source captures: "
+                f"{len(result.replay_sources)}"
+            )
+
+            print(
+                f"Fuzzing captures: "
+                f"{len(result.fuzzing)}"
+            )
+
+            print(
+                f"Spoofing captures: "
+                f"{len(result.spoofing)}"
+            )
+
+            print(
+                f"Replay captures: "
+                f"{len(result.replay)}"
+            )
+
+        except (
+            RuntimeError,
+            ValueError,
+            FileNotFoundError,
         ) as error:
             print(
                 f"ERROR: {error}",

@@ -1,0 +1,13 @@
+interface: vcan0
+
+normal:
+  prefix: normal
+  capture_count: 10
+  duration: 60.0
+  start_index: 1
+
+replay_sources:
+  prefix: replay_source
+  capture_count: 10
+  duration: 20.0
+  start_index: 1

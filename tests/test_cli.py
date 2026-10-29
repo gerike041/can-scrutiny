@@ -6,6 +6,17 @@ import pytest
 
 import can_scrutiny.cli as cli
 
+
+from can_scrutiny.experiments.training_data import (
+    CaptureSeriesPlan,
+    TrainingDataCollectionResult,
+    TrainingDataPlan,
+)
+
+from can_scrutiny.experiments.runner import (
+    ExperimentResult,
+)
+
 # See if test can have a base class to prevent code repeate
 
 def test_collect_parser_arguments():
@@ -1693,3 +1704,385 @@ def test_experiment_requires_subcommand(
         cli.main()
 
     assert error.value.code == 2
+
+
+class FakeLoadedTrainingDataConfig:
+    def __init__(self) -> None:
+        self.interface = "vcan0"
+
+        self.plan = TrainingDataPlan(
+            normal=CaptureSeriesPlan(
+                prefix="normal",
+                capture_count=2,
+                duration=60.0,
+            ),
+            replay_sources=CaptureSeriesPlan(
+                prefix="replay_source",
+                capture_count=2,
+                duration=20.0,
+            ),
+        )
+
+
+class FakeTrainingDataConfigLoader:
+    loaded_paths: list[Path] = []
+
+    def load(
+        self,
+        config_path: Path,
+    ) -> FakeLoadedTrainingDataConfig:
+        self.loaded_paths.append(
+            config_path
+        )
+
+        return FakeLoadedTrainingDataConfig()
+
+
+class FakeTrainingDataRunner:
+    created_interfaces: list[str] = []
+    received_plans: list[
+        TrainingDataPlan
+    ] = []
+
+    def __init__(
+        self,
+        experiment_runner,
+        interface: str = "vcan0",
+    ) -> None:
+        self.created_interfaces.append(
+            interface
+        )
+
+    def run_initial_collection(
+        self,
+        plan: TrainingDataPlan,
+    ) -> TrainingDataCollectionResult:
+        self.received_plans.append(
+            plan
+        )
+
+        return TrainingDataCollectionResult(
+            normal=(),
+            replay_sources=(),
+        )
+
+
+def test_cli_training_data_runs_collection(
+    monkeypatch,
+    capsys,
+):
+    FakeTrainingDataConfigLoader.loaded_paths.clear()
+    FakeTrainingDataRunner.created_interfaces.clear()
+    FakeTrainingDataRunner.received_plans.clear()
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataRunner",
+        FakeTrainingDataRunner,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        lambda: object(),
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+        ],
+    )
+
+    cli.main()
+
+    assert (
+        FakeTrainingDataConfigLoader.loaded_paths
+        == [
+            Path(
+                "config/training-data.yaml"
+            )
+        ]
+    )
+
+    assert (
+        FakeTrainingDataRunner.created_interfaces
+        == ["vcan0"]
+    )
+
+    assert (
+        len(
+            FakeTrainingDataRunner.received_plans
+        )
+        == 1
+    )
+
+    captured = capsys.readouterr()
+
+    assert (
+        "Training-data collection completed successfully."
+        in captured.out
+    )
+
+    assert (
+        "Normal captures: 0"
+        in captured.out
+    )
+
+    assert (
+        "Replay-source captures: 0"
+        in captured.out
+    )
+
+    assert (
+        "Fuzzing captures: 0"
+        in captured.out
+    )
+
+    assert (
+        "Spoofing captures: 0"
+        in captured.out
+    )
+
+    assert (
+        "Replay captures: 0"
+        in captured.out
+    )
+
+
+def test_cli_training_data_requires_config(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    assert error.value.code == 2
+
+
+def make_fake_experiment_result(
+    capture_id: str,
+    scenario: str,
+) -> ExperimentResult:
+    return ExperimentResult(
+        capture_id=capture_id,
+        scenario=scenario,
+        raw_file=Path(
+            f"data/raw/{capture_id}.csv"
+        ),
+        processed_file=Path(
+            f"data/processed/{capture_id}_features.csv"
+        ),
+        dataset_file=Path(
+            f"data/datasets/{capture_id}_dataset.csv"
+        ),
+        ground_truth_files=(),
+    )
+
+
+class FailingTrainingDataConfigLoader:
+    def load(
+        self,
+        config_path: Path,
+    ):
+        raise ValueError(
+            "Invalid training-data configuration."
+        )
+
+
+def test_cli_training_data_reports_config_error(
+    monkeypatch,
+    capsys,
+):
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FailingTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "invalid.yaml",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    assert error.value.code == 1
+
+    captured = capsys.readouterr()
+
+    assert (
+        "ERROR: Invalid training-data configuration."
+        in captured.err
+    )
+
+
+class MissingTrainingDataConfigLoader:
+    def load(
+        self,
+        config_path: Path,
+    ):
+        raise FileNotFoundError(
+            "Training-data config does not exist: "
+            f"{config_path}"
+        )
+
+
+def test_cli_training_data_reports_missing_config(
+    monkeypatch,
+    capsys,
+):
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        MissingTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "missing.yaml",
+        ],
+    )
+
+    with pytest.raises(
+        SystemExit
+    ) as error:
+        cli.main()
+
+    assert error.value.code == 1
+
+    captured = capsys.readouterr()
+
+    assert (
+        "ERROR: Training-data config does not exist: "
+        "missing.yaml"
+        in captured.err
+    )
+
+
+class PopulatedFakeTrainingDataRunner:
+    def __init__(
+        self,
+        experiment_runner,
+        interface: str = "vcan0",
+    ) -> None:
+        pass
+
+    def run_initial_collection(
+        self,
+        plan: TrainingDataPlan,
+    ) -> TrainingDataCollectionResult:
+        return TrainingDataCollectionResult(
+            normal=(
+                make_fake_experiment_result(
+                    "normal_001",
+                    "normal",
+                ),
+            ),
+            replay_sources=(
+                make_fake_experiment_result(
+                    "replay_source_001",
+                    "normal",
+                ),
+            ),
+            fuzzing=(
+                make_fake_experiment_result(
+                    "fuzzing_001",
+                    "fuzzing",
+                ),
+                make_fake_experiment_result(
+                    "fuzzing_002",
+                    "fuzzing",
+                ),
+            ),
+            spoofing=(
+                make_fake_experiment_result(
+                    "spoofing_001",
+                    "spoofing",
+                ),
+            ),
+            replay=(
+                make_fake_experiment_result(
+                    "replay_001",
+                    "replay",
+                ),
+            ),
+        )
+
+
+def test_cli_training_data_prints_collection_counts(
+    monkeypatch,
+    capsys,
+):
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataRunner",
+        PopulatedFakeTrainingDataRunner,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        lambda: object(),
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+        ],
+    )
+
+    cli.main()
+
+    captured = capsys.readouterr()
+
+    assert "Normal captures: 1" in captured.out
+    assert "Replay-source captures: 1" in captured.out
+    assert "Fuzzing captures: 2" in captured.out
+    assert "Spoofing captures: 1" in captured.out
+    assert "Replay captures: 1" in captured.out
