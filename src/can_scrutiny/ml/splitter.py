@@ -444,3 +444,237 @@ class CaptureLevelSplitter:
                 raise ValueError(
                     "capture_id cannot be empty."
                 )
+
+class ClassAwareCaptureLevelSplitter(
+    CaptureLevelSplitter
+):
+    """
+    Split an ML dataset by complete captures while preserving
+    capture-level class representation across subsets.
+
+    A capture is classified as:
+    - normal, if every frame is labeled normal;
+    - an attack class, if its non-normal frames contain exactly
+      one attack label.
+
+    Captures containing multiple different attack labels are
+    rejected because they cannot be assigned to one class for
+    stratified splitting.
+    """
+
+    NORMAL_LABEL = "normal"
+
+    def split(
+        self,
+        dataset: LoadedDataset,
+    ) -> DatasetSplit:
+        """Create class-aware train, validation and test splits."""
+
+        self._validate_dataset(
+            dataset
+        )
+
+        captures_by_class = (
+            self._group_captures_by_class(
+                dataset
+            )
+        )
+
+        active_split_count = sum(
+            ratio > 0
+            for ratio in (
+                self.train_ratio,
+                self.validation_ratio,
+                self.test_ratio,
+            )
+        )
+
+        for (
+            capture_class,
+            capture_ids,
+        ) in captures_by_class.items():
+
+            if (
+                len(capture_ids)
+                < active_split_count
+            ):
+                raise RuntimeError(
+                    "Not enough captures for class "
+                    f"'{capture_class}'. "
+                    f"At least {active_split_count} "
+                    "independent captures are required "
+                    "for the requested split."
+                )
+
+        random_generator = random.Random(
+            self.seed
+        )
+
+        train_capture_ids: set[str] = set()
+        validation_capture_ids: set[str] = set()
+        test_capture_ids: set[str] = set()
+
+        for capture_class in sorted(
+            captures_by_class
+        ):
+            class_capture_ids = sorted(
+                captures_by_class[
+                    capture_class
+                ]
+            )
+
+            random_generator.shuffle(
+                class_capture_ids
+            )
+
+            (
+                train_count,
+                validation_count,
+                test_count,
+            ) = self._allocate_capture_counts(
+                capture_count=len(
+                    class_capture_ids
+                )
+            )
+
+            train_end = (
+                train_count
+            )
+
+            validation_end = (
+                train_end
+                + validation_count
+            )
+
+            train_capture_ids.update(
+                class_capture_ids[
+                    :train_end
+                ]
+            )
+
+            validation_capture_ids.update(
+                class_capture_ids[
+                    train_end:
+                    validation_end
+                ]
+            )
+
+            test_capture_ids.update(
+                class_capture_ids[
+                    validation_end:
+                ]
+            )
+
+        self._validate_capture_separation(
+            train_capture_ids=(
+                train_capture_ids
+            ),
+            validation_capture_ids=(
+                validation_capture_ids
+            ),
+            test_capture_ids=(
+                test_capture_ids
+            ),
+        )
+
+        return DatasetSplit(
+            train=self._create_subset(
+                dataset=dataset,
+                selected_capture_ids=(
+                    train_capture_ids
+                ),
+            ),
+            validation=self._create_subset(
+                dataset=dataset,
+                selected_capture_ids=(
+                    validation_capture_ids
+                ),
+            ),
+            test=self._create_subset(
+                dataset=dataset,
+                selected_capture_ids=(
+                    test_capture_ids
+                ),
+            ),
+        )
+
+    @classmethod
+    def _group_captures_by_class(
+        cls,
+        dataset: LoadedDataset,
+    ) -> dict[str, set[str]]:
+        """
+        Determine one experimental class for every capture.
+
+        Attack captures may contain many normal frames. The capture
+        class is therefore determined from its non-normal labels.
+        """
+
+        labels_by_capture: dict[
+            str,
+            set[str],
+        ] = {}
+
+        for (
+            capture_id,
+            label,
+        ) in zip(
+            dataset.capture_ids,
+            dataset.labels,
+        ):
+            labels_by_capture.setdefault(
+                capture_id,
+                set(),
+            ).add(
+                label
+            )
+
+        captures_by_class: dict[
+            str,
+            set[str],
+        ] = {}
+
+        for (
+            capture_id,
+            labels,
+        ) in labels_by_capture.items():
+
+            attack_labels = (
+                labels
+                - {
+                    cls.NORMAL_LABEL
+                }
+            )
+
+            if not attack_labels:
+                capture_class = (
+                    cls.NORMAL_LABEL
+                )
+
+            elif (
+                len(attack_labels)
+                == 1
+            ):
+                capture_class = next(
+                    iter(
+                        attack_labels
+                    )
+                )
+
+            else:
+                raise ValueError(
+                    "Capture contains multiple attack "
+                    "classes and cannot be used for "
+                    "class-aware splitting: "
+                    f"{capture_id} -> "
+                    f"{sorted(attack_labels)}"
+                )
+
+            captures_by_class.setdefault(
+                capture_class,
+                set(),
+            ).add(
+                capture_id
+            )
+
+        return captures_by_class

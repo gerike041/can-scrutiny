@@ -4,6 +4,10 @@ import pytest
 
 from can_scrutiny.ml.dataset import LoadedDataset
 from can_scrutiny.ml.splitter import CaptureLevelSplitter
+from can_scrutiny.ml.splitter import (
+    CaptureLevelSplitter,
+    ClassAwareCaptureLevelSplitter,
+)
 
 
 FEATURE_NAMES = (
@@ -593,4 +597,283 @@ def test_empty_capture_id_is_rejected():
     assert (
         "capture_id cannot be empty"
         in str(error.value)
+    )
+
+def create_class_aware_dataset(
+    captures_per_class: int = 3,
+) -> LoadedDataset:
+    features: list[list[float]] = []
+    labels: list[str] = []
+    capture_ids: list[str] = []
+
+    classes = (
+        "normal",
+        "fuzzing",
+        "replay",
+        "spoofing",
+    )
+
+    feature_value = 0.0
+
+    for capture_class in classes:
+        for capture_index in range(
+            captures_per_class
+        ):
+            capture_id = (
+                f"{capture_class}_"
+                f"{capture_index + 1:03d}"
+            )
+
+            if capture_class == "normal":
+                capture_labels = (
+                    "normal",
+                    "normal",
+                )
+            else:
+                capture_labels = (
+                    "normal",
+                    capture_class,
+                )
+
+            for label in capture_labels:
+                features.append(
+                    [
+                        feature_value,
+                        feature_value + 1.0,
+                    ]
+                )
+                labels.append(label)
+                capture_ids.append(
+                    capture_id
+                )
+
+                feature_value += 1.0
+
+    return LoadedDataset(
+        features=features,
+        labels=labels,
+        capture_ids=capture_ids,
+        feature_names=FEATURE_NAMES,
+    )
+def test_class_aware_splitter_keeps_all_classes_in_all_splits():
+    dataset = create_class_aware_dataset(
+        captures_per_class=3
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=0.60,
+        validation_ratio=0.20,
+        test_ratio=0.20,
+        seed=42,
+    )
+
+    result = splitter.split(dataset)
+
+    expected_classes = {
+        "normal",
+        "fuzzing",
+        "replay",
+        "spoofing",
+    }
+
+    for subset in (
+        result.train,
+        result.validation,
+        result.test,
+    ):
+        capture_classes = {
+            capture_id.split("_")[0]
+            for capture_id
+            in subset.capture_ids
+        }
+
+        assert (
+            capture_classes
+            == expected_classes
+        )
+def test_class_aware_splitter_prevents_capture_leakage():
+    dataset = create_class_aware_dataset(
+        captures_per_class=5
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=0.60,
+        validation_ratio=0.20,
+        test_ratio=0.20,
+        seed=42,
+    )
+
+    result = splitter.split(dataset)
+
+    train_captures = set(
+        result.train.capture_ids
+    )
+    validation_captures = set(
+        result.validation.capture_ids
+    )
+    test_captures = set(
+        result.test.capture_ids
+    )
+
+    assert train_captures.isdisjoint(
+        validation_captures
+    )
+    assert train_captures.isdisjoint(
+        test_captures
+    )
+    assert validation_captures.isdisjoint(
+        test_captures
+    )
+def test_class_aware_splitter_is_deterministic():
+    dataset = create_class_aware_dataset(
+        captures_per_class=5
+    )
+
+    splitter_1 = (
+        ClassAwareCaptureLevelSplitter(
+            train_ratio=0.60,
+            validation_ratio=0.20,
+            test_ratio=0.20,
+            seed=42,
+        )
+    )
+
+    splitter_2 = (
+        ClassAwareCaptureLevelSplitter(
+            train_ratio=0.60,
+            validation_ratio=0.20,
+            test_ratio=0.20,
+            seed=42,
+        )
+    )
+
+    result_1 = splitter_1.split(
+        dataset
+    )
+    result_2 = splitter_2.split(
+        dataset
+    )
+
+    assert (
+        result_1.train.capture_ids
+        == result_2.train.capture_ids
+    )
+
+    assert (
+        result_1.validation.capture_ids
+        == result_2.validation.capture_ids
+    )
+
+    assert (
+        result_1.test.capture_ids
+        == result_2.test.capture_ids
+    )
+
+def test_class_aware_splitter_creates_expected_60_20_20_capture_counts():
+    dataset = create_class_aware_dataset(
+        captures_per_class=10
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=0.60,
+        validation_ratio=0.20,
+        test_ratio=0.20,
+        seed=42,
+    )
+
+    result = splitter.split(dataset)
+
+    assert (
+        len(set(result.train.capture_ids))
+        == 24
+    )
+
+    assert (
+        len(
+            set(
+                result.validation.capture_ids
+            )
+        )
+        == 8
+    )
+
+    assert (
+        len(set(result.test.capture_ids))
+        == 8
+    )
+
+
+def test_class_aware_splitter_rejects_capture_with_multiple_attack_classes():
+    dataset = LoadedDataset(
+        features=[
+            [1.0, 2.0],
+            [3.0, 4.0],
+            [5.0, 6.0],
+        ],
+        labels=[
+            "normal",
+            "fuzzing",
+            "spoofing",
+        ],
+        capture_ids=[
+            "mixed_001",
+            "mixed_001",
+            "mixed_001",
+        ],
+        feature_names=FEATURE_NAMES,
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=1.0,
+        validation_ratio=0.0,
+        test_ratio=0.0,
+        seed=42,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="multiple attack classes",
+    ):
+        splitter.split(dataset)
+
+def test_class_aware_splitter_rejects_class_with_too_few_captures():
+    dataset = create_class_aware_dataset(
+        captures_per_class=2
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=0.60,
+        validation_ratio=0.20,
+        test_ratio=0.20,
+        seed=42,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Not enough captures",
+    ):
+        splitter.split(dataset)
+
+def test_class_aware_splitter_preserves_all_samples():
+    dataset = create_class_aware_dataset(
+        captures_per_class=5
+    )
+
+    splitter = ClassAwareCaptureLevelSplitter(
+        train_ratio=0.60,
+        validation_ratio=0.20,
+        test_ratio=0.20,
+        seed=42,
+    )
+
+    result = splitter.split(dataset)
+
+    output_sample_count = (
+        len(result.train.labels)
+        + len(result.validation.labels)
+        + len(result.test.labels)
+    )
+
+    assert output_sample_count == len(
+        dataset.labels
     )
