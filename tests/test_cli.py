@@ -1655,6 +1655,8 @@ class FakeTrainingDataRunner:
 
     received_callbacks: list = []
 
+    received_resume_values: list[bool] = []
+
     def __init__(
         self,
         experiment_runner,
@@ -1668,8 +1670,12 @@ class FakeTrainingDataRunner:
     def run_initial_collection(
         self,
         plan: TrainingDataPlan,
+        *,
+        resume: bool = False,
     ) -> TrainingDataCollectionResult:
         self.received_plans.append(plan)
+
+        self.received_resume_values.append(resume)
 
         return TrainingDataCollectionResult(
             normal=(),
@@ -1944,6 +1950,8 @@ class PopulatedFakeTrainingDataRunner:
     def run_initial_collection(
         self,
         plan: TrainingDataPlan,
+        *,
+        resume: bool = False,
     ) -> TrainingDataCollectionResult:
         return TrainingDataCollectionResult(
             normal=(
@@ -2173,3 +2181,44 @@ class FailingTrainingDataValidator:
         plan: TrainingDataPlan,
     ):
         raise ValueError("Attack frame count does not " "match ground truth.")
+
+
+def test_cli_training_data_resume_is_forwarded(
+    monkeypatch,
+):
+    FakeTrainingDataRunner.received_resume_values.clear()
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataRunner",
+        FakeTrainingDataRunner,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "ExperimentRunner",
+        lambda: object(),
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "--config",
+            "config/training-data.yaml",
+            "--resume",
+            "--non-interactive",
+        ],
+    )
+
+    cli.main()
+
+    assert FakeTrainingDataRunner.received_resume_values == [True]

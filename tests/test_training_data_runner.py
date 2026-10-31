@@ -31,30 +31,15 @@ class FakeExperimentRunner:
         ground_truth_files = ()
 
         if attack_run_id is not None:
-            ground_truth_files = (
-                Path(
-                    "data/ground_truth"
-                )
-                / f"{attack_run_id}.csv",
-            )
+            ground_truth_files = (Path("data/ground_truth") / f"{attack_run_id}.csv",)
 
         return ExperimentResult(
             capture_id=capture_id,
             scenario=scenario,
-            raw_file=Path(
-                f"data/raw/{capture_id}.csv"
-            ),
-            processed_file=Path(
-                "data/processed"
-            )
-            / f"{capture_id}_features.csv",
-            dataset_file=Path(
-                "data/datasets"
-            )
-            / f"{capture_id}_dataset.csv",
-            ground_truth_files=(
-                ground_truth_files
-            ),
+            raw_file=Path(f"data/raw/{capture_id}.csv"),
+            processed_file=Path("data/processed") / f"{capture_id}_features.csv",
+            dataset_file=Path("data/datasets") / f"{capture_id}_dataset.csv",
+            ground_truth_files=(ground_truth_files),
         )
 
     def run_normal(
@@ -81,55 +66,38 @@ class FakeExperimentRunner:
         self,
         **kwargs,
     ) -> ExperimentResult:
-        self.fuzzing_calls.append(
-            kwargs
-        )
+        self.fuzzing_calls.append(kwargs)
 
         return self._result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="fuzzing",
-            attack_run_id=kwargs[
-                "attack_run_id"
-            ],
+            attack_run_id=kwargs["attack_run_id"],
         )
 
     def run_spoofing(
         self,
         **kwargs,
     ) -> ExperimentResult:
-        self.spoofing_calls.append(
-            kwargs
-        )
+        self.spoofing_calls.append(kwargs)
 
         return self._result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="spoofing",
-            attack_run_id=kwargs[
-                "attack_run_id"
-            ],
+            attack_run_id=kwargs["attack_run_id"],
         )
 
     def run_replay(
         self,
         **kwargs,
     ) -> ExperimentResult:
-        self.replay_calls.append(
-            kwargs
-        )
+        self.replay_calls.append(kwargs)
 
         return self._result(
-            capture_id=kwargs[
-                "capture_id"
-            ],
+            capture_id=kwargs["capture_id"],
             scenario="replay",
-            attack_run_id=kwargs[
-                "attack_run_id"
-            ],
+            attack_run_id=kwargs["attack_run_id"],
         )
+
 
 def test_training_data_runner_runs_normal_and_replay_source_series():
     experiment_runner = FakeExperimentRunner()
@@ -151,35 +119,25 @@ def test_training_data_runner_runs_normal_and_replay_source_series():
         ),
     )
 
-    result = runner.run_initial_collection(
-        plan
-    )
+    result = runner.run_initial_collection(plan)
 
-    assert [
-        item.capture_id
-        for item in result.normal
-    ] == [
+    assert [item.capture_id for item in result.normal] == [
         "normal_001",
         "normal_002",
     ]
 
-    assert [
-        item.capture_id
-        for item in result.replay_sources
-    ] == [
+    assert [item.capture_id for item in result.replay_sources] == [
         "replay_source_001",
         "replay_source_002",
     ]
 
-    assert [
-        call["capture_id"]
-        for call in experiment_runner.calls
-    ] == [
+    assert [call["capture_id"] for call in experiment_runner.calls] == [
         "normal_001",
         "normal_002",
         "replay_source_001",
         "replay_source_002",
     ]
+
 
 def test_training_data_runner_supports_resume_index():
     experiment_runner = FakeExperimentRunner()
@@ -205,14 +163,13 @@ def test_training_data_runner_supports_resume_index():
 
     runner.run_initial_collection(plan)
 
-    assert [
-        call["capture_id"]
-        for call in experiment_runner.calls
-    ] == [
+    assert [call["capture_id"] for call in experiment_runner.calls] == [
         "normal_004",
         "normal_005",
         "replay_source_007",
     ]
+
+
 @pytest.mark.parametrize(
     "series",
     [
@@ -242,9 +199,7 @@ def test_training_data_runner_supports_resume_index():
 def test_training_data_runner_rejects_invalid_series(
     series,
 ):
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=series,
@@ -258,10 +213,9 @@ def test_training_data_runner_rejects_invalid_series(
     with pytest.raises(ValueError):
         runner.run_initial_collection(plan)
 
+
 def test_training_data_runner_rejects_duplicate_capture_ids():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -281,6 +235,7 @@ def test_training_data_runner_rejects_duplicate_capture_ids():
         match="duplicate capture IDs",
     ):
         runner.run_initial_collection(plan)
+
 
 def test_training_data_runner_runs_fuzzing_series():
     experiment_runner = FakeExperimentRunner()
@@ -316,19 +271,11 @@ def test_training_data_runner_runs_fuzzing_series():
         ),
     )
 
-    result = runner.run_initial_collection(
-        plan
-    )
+    result = runner.run_initial_collection(plan)
 
-    assert (
-        len(result.fuzzing)
-        == 1
-    )
+    assert len(result.fuzzing) == 1
 
-    assert (
-        result.fuzzing[0].capture_id
-        == "fuzzing_001"
-    )
+    assert result.fuzzing[0].capture_id == "fuzzing_001"
 
     assert experiment_runner.fuzzing_calls == [
         {
@@ -345,6 +292,7 @@ def test_training_data_runner_runs_fuzzing_series():
             "seed": 101,
         }
     ]
+
 
 def test_training_data_runner_runs_spoofing_series():
     experiment_runner = FakeExperimentRunner()
@@ -378,19 +326,11 @@ def test_training_data_runner_runs_spoofing_series():
         ),
     )
 
-    result = runner.run_initial_collection(
-        plan
-    )
+    result = runner.run_initial_collection(plan)
 
-    assert (
-        len(result.spoofing)
-        == 1
-    )
+    assert len(result.spoofing) == 1
 
-    assert (
-        result.spoofing[0].capture_id
-        == "spoofing_001"
-    )
+    assert result.spoofing[0].capture_id == "spoofing_001"
 
     assert experiment_runner.spoofing_calls == [
         {
@@ -406,14 +346,13 @@ def test_training_data_runner_runs_spoofing_series():
         }
     ]
 
+
 def test_training_data_runner_runs_replay_series():
     experiment_runner = FakeExperimentRunner()
 
     runner = TrainingDataRunner(
         experiment_runner=experiment_runner,
-        raw_directory=Path(
-            "custom/raw"
-        ),
+        raw_directory=Path("custom/raw"),
     )
 
     plan = TrainingDataPlan(
@@ -431,9 +370,7 @@ def test_training_data_runner_runs_replay_series():
             ReplayCapturePlan(
                 capture_id="replay_001",
                 attack_run_id="replay_run_001",
-                source_capture_id=(
-                    "replay_source_001"
-                ),
+                source_capture_id=("replay_source_001"),
                 duration=60.0,
                 attack_start=15.0,
                 speed=0.75,
@@ -441,27 +378,17 @@ def test_training_data_runner_runs_replay_series():
         ),
     )
 
-    result = runner.run_initial_collection(
-        plan
-    )
+    result = runner.run_initial_collection(plan)
 
-    assert (
-        len(result.replay)
-        == 1
-    )
+    assert len(result.replay) == 1
 
-    assert (
-        result.replay[0].capture_id
-        == "replay_001"
-    )
+    assert result.replay[0].capture_id == "replay_001"
 
     assert experiment_runner.replay_calls == [
         {
             "capture_id": "replay_001",
             "attack_run_id": "replay_run_001",
-            "source_file": Path(
-                "custom/raw/replay_source_001.csv"
-            ),
+            "source_file": Path("custom/raw/replay_source_001.csv"),
             "duration": 60.0,
             "attack_start": 15.0,
             "speed": 0.75,
@@ -471,9 +398,7 @@ def test_training_data_runner_runs_replay_series():
 
 
 def test_training_data_runner_rejects_duplicate_attack_capture_id():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -506,14 +431,11 @@ def test_training_data_runner_rejects_duplicate_attack_capture_id():
         ValueError,
         match="duplicate capture IDs",
     ):
-        runner.run_initial_collection(
-            plan
-        )
+        runner.run_initial_collection(plan)
+
 
 def test_training_data_runner_rejects_duplicate_attack_run_id():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -557,14 +479,11 @@ def test_training_data_runner_rejects_duplicate_attack_run_id():
         ValueError,
         match="duplicate attack run IDs",
     ):
-        runner.run_initial_collection(
-            plan
-        )
+        runner.run_initial_collection(plan)
+
 
 def test_training_data_runner_rejects_unknown_replay_source():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -581,9 +500,7 @@ def test_training_data_runner_rejects_unknown_replay_source():
             ReplayCapturePlan(
                 capture_id="replay_001",
                 attack_run_id="replay_run_001",
-                source_capture_id=(
-                    "replay_source_999"
-                ),
+                source_capture_id=("replay_source_999"),
                 duration=20.0,
                 attack_start=2.0,
                 speed=1.0,
@@ -595,14 +512,11 @@ def test_training_data_runner_rejects_unknown_replay_source():
         ValueError,
         match="unknown replay source",
     ):
-        runner.run_initial_collection(
-            plan
-        )
+        runner.run_initial_collection(plan)
+
 
 def test_training_data_runner_rejects_attack_outside_experiment():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -634,15 +548,11 @@ def test_training_data_runner_rejects_attack_outside_experiment():
         ValueError,
         match="fit inside",
     ):
-        runner.run_initial_collection(
-            plan
-        )
+        runner.run_initial_collection(plan)
 
 
 def test_training_data_runner_rejects_invalid_spoofing_payload():
-    runner = TrainingDataRunner(
-        experiment_runner=FakeExperimentRunner()
-    )
+    runner = TrainingDataRunner(experiment_runner=FakeExperimentRunner())
 
     plan = TrainingDataPlan(
         normal=CaptureSeriesPlan(
@@ -673,6 +583,100 @@ def test_training_data_runner_rejects_invalid_spoofing_payload():
         ValueError,
         match="valid hexadecimal",
     ):
-        runner.run_initial_collection(
-            plan
+        runner.run_initial_collection(plan)
+
+
+def test_training_data_runner_resume_skips_completed_normal_capture(
+    tmp_path: Path,
+):
+    experiment_runner = FakeExperimentRunner()
+
+    dataset_directory = tmp_path / "datasets"
+
+    dataset_directory.mkdir()
+
+    (dataset_directory / "normal_001_dataset.csv").write_text(
+        "completed",
+        encoding="utf-8",
+    )
+
+    runner = TrainingDataRunner(
+        experiment_runner=experiment_runner,
+        dataset_directory=dataset_directory,
+    )
+
+    plan = TrainingDataPlan(
+        normal=CaptureSeriesPlan(
+            prefix="normal",
+            capture_count=1,
+            duration=5.0,
+        ),
+        replay_sources=CaptureSeriesPlan(
+            prefix="replay_source",
+            capture_count=1,
+            duration=5.0,
+        ),
+    )
+
+    result = runner.run_initial_collection(
+        plan,
+        resume=True,
+    )
+
+    assert "normal_001" in result.skipped_capture_ids
+
+    normal_calls = [
+        call for call in experiment_runner.calls if call["capture_id"] == "normal_001"
+    ]
+
+    assert normal_calls == []
+
+
+def test_training_data_runner_resume_does_not_skip_replay_source_without_raw(
+    tmp_path: Path,
+):
+    experiment_runner = FakeExperimentRunner()
+
+    dataset_directory = tmp_path / "datasets"
+
+    raw_directory = tmp_path / "raw"
+
+    dataset_directory.mkdir()
+    raw_directory.mkdir()
+
+    (dataset_directory / "replay_source_001_dataset.csv").write_text(
+        "completed",
+        encoding="utf-8",
+    )
+
+    runner = TrainingDataRunner(
+        experiment_runner=experiment_runner,
+        dataset_directory=dataset_directory,
+        raw_directory=raw_directory,
+    )
+
+    assert (
+        runner._should_skip_capture(
+            "replay_source_001",
+            resume=True,
+            require_raw=True,
         )
+        is False
+    )
+
+
+def test_training_data_runner_resume_does_not_skip_incomplete_capture(
+    tmp_path: Path,
+):
+    runner = TrainingDataRunner(
+        experiment_runner=FakeExperimentRunner(),
+        dataset_directory=(tmp_path / "datasets"),
+    )
+
+    assert (
+        runner._should_skip_capture(
+            "fuzzing_001",
+            resume=True,
+        )
+        is False
+    )

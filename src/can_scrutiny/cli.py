@@ -359,6 +359,16 @@ def create_parser() -> argparse.ArgumentParser:
         help=("Training-data operation. " "Defaults to collection."),
     )
 
+    training_data_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=(
+            "Skip already completed captures and "
+            "continue an interrupted training-data "
+            "collection."
+        ),
+    )
+
     def add_experiment_common_arguments(
         parser,
     ):
@@ -822,7 +832,9 @@ def main() -> None:
                 before_capture=(before_capture),
             )
 
-            result = training_data_runner.run_initial_collection(loaded_config.plan)
+            result = training_data_runner.run_initial_collection(
+                loaded_config.plan, resume=args.resume
+            )
 
             print("Training-data collection " "completed successfully.")
 
@@ -835,6 +847,8 @@ def main() -> None:
             print(f"Spoofing captures: " f"{len(result.spoofing)}")
 
             print(f"Replay captures: " f"{len(result.replay)}")
+
+            print(f"Skipped captures: " f"{len(result.skipped_capture_ids)}")
 
         except (
             RuntimeError,

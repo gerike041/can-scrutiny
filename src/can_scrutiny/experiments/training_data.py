@@ -92,6 +92,8 @@ class TrainingDataCollectionResult:
 
     replay: tuple[ExperimentResult, ...] = ()
 
+    skipped_capture_ids: tuple[str, ...] = ()
+
 
 class TrainingDataRunner:
     """
@@ -106,6 +108,7 @@ class TrainingDataRunner:
         experiment_runner: ExperimentRunner,
         interface: str = "vcan0",
         raw_directory: Path = Path("data/raw"),
+        dataset_directory: Path = Path("data/datasets"),
         before_capture: (
             Callable[
                 [str, ActivityProfile],
@@ -123,27 +126,54 @@ class TrainingDataRunner:
 
         self.raw_directory = Path(raw_directory)
 
+        self.dataset_directory = Path(dataset_directory)
+
         self.before_capture = before_capture
+
+        self._skipped_capture_ids: list[str] = []
 
     def run_initial_collection(
         self,
         plan: TrainingDataPlan,
+        *,
+        resume: bool = False,
     ) -> TrainingDataCollectionResult:
         """
         Run the complete configured training-data collection.
+
+        When resume is enabled, already completed captures
+        are skipped.
         """
 
         self._validate_plan(plan)
 
-        normal_results = self._run_normal_series(plan.normal)
+        self._skipped_capture_ids = []
 
-        replay_source_results = self._run_normal_series(plan.replay_sources)
+        normal_results = self._run_normal_series(
+            plan.normal,
+            resume=resume,
+        )
 
-        fuzzing_results = self._run_fuzzing_series(plan.fuzzing)
+        replay_source_results = self._run_normal_series(
+            plan.replay_sources,
+            resume=resume,
+            require_raw=True,
+        )
 
-        spoofing_results = self._run_spoofing_series(plan.spoofing)
+        fuzzing_results = self._run_fuzzing_series(
+            plan.fuzzing,
+            resume=resume,
+        )
 
-        replay_results = self._run_replay_series(plan.replay)
+        spoofing_results = self._run_spoofing_series(
+            plan.spoofing,
+            resume=resume,
+        )
+
+        replay_results = self._run_replay_series(
+            plan.replay,
+            resume=resume,
+        )
 
         return TrainingDataCollectionResult(
             normal=tuple(normal_results),
@@ -151,11 +181,15 @@ class TrainingDataRunner:
             fuzzing=tuple(fuzzing_results),
             spoofing=tuple(spoofing_results),
             replay=tuple(replay_results),
+            skipped_capture_ids=tuple(self._skipped_capture_ids),
         )
 
     def _run_normal_series(
         self,
         series: CaptureSeriesPlan,
+        *,
+        resume: bool = False,
+        require_raw: bool = False,
     ) -> list[ExperimentResult]:
         results: list[ExperimentResult] = []
 
@@ -165,6 +199,13 @@ class TrainingDataRunner:
             capture_ids,
             start=series.start_index,
         ):
+            if self._should_skip_capture(
+                capture_id,
+                resume=resume,
+                require_raw=require_raw,
+            ):
+                continue
+
             profile = activity_profile_for_position(position)
 
             self._prepare_capture(
@@ -183,8 +224,7 @@ class TrainingDataRunner:
         return results
 
     def _run_fuzzing_series(
-        self,
-        captures: tuple[FuzzingCapturePlan, ...],
+        self, captures: tuple[FuzzingCapturePlan, ...], *, resume: bool = False
     ) -> list[ExperimentResult]:
         results: list[ExperimentResult] = []
 
@@ -192,6 +232,12 @@ class TrainingDataRunner:
             captures,
             start=1,
         ):
+            if self._should_skip_capture(
+                capture.capture_id,
+                resume=resume,
+            ):
+                continue
+
             profile = activity_profile_for_position(position)
 
             self._prepare_capture(
@@ -218,15 +264,21 @@ class TrainingDataRunner:
         return results
 
     def _run_spoofing_series(
-        self,
-        captures: tuple[SpoofingCapturePlan, ...],
+        self, captures: tuple[SpoofingCapturePlan, ...], *, resume: bool = False
     ) -> list[ExperimentResult]:
+
         results: list[ExperimentResult] = []
 
         for position, capture in enumerate(
             captures,
             start=1,
         ):
+            if self._should_skip_capture(
+                capture.capture_id,
+                resume=resume,
+            ):
+                continue
+
             profile = activity_profile_for_position(position)
 
             self._prepare_capture(
@@ -251,8 +303,7 @@ class TrainingDataRunner:
         return results
 
     def _run_replay_series(
-        self,
-        captures: tuple[ReplayCapturePlan, ...],
+        self, captures: tuple[ReplayCapturePlan, ...], *, resume: bool = False
     ) -> list[ExperimentResult]:
         results: list[ExperimentResult] = []
 
@@ -260,6 +311,12 @@ class TrainingDataRunner:
             captures,
             start=1,
         ):
+            if self._should_skip_capture(
+                capture.capture_id,
+                resume=resume,
+            ):
+                continue
+
             profile = activity_profile_for_position(
                 position,
                 offset=2,
@@ -546,3 +603,28 @@ class TrainingDataRunner:
             seen.add(value)
 
         return sorted(duplicates)
+
+    def _should_skip_capture(
+        self,
+        capture_id: str,
+        *,
+        resume: bool,
+        require_raw: bool = False,
+    ) -> bool:
+        if not resume:
+            return False
+
+        dataset_file = self.dataset_directory / f"{capture_id}_dataset.csv"
+
+        if not dataset_file.is_file():
+            return False
+
+        if require_raw:
+            raw_file = self.raw_directory / f"{capture_id}.csv"
+
+            if not raw_file.is_file():
+                return False
+
+        self._skipped_capture_ids.append(capture_id)
+
+        return True
