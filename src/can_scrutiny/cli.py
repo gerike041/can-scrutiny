@@ -21,6 +21,9 @@ from can_scrutiny.experiments.training_data import (
 from can_scrutiny.experiments.activity_profiles import (
     prompt_for_activity_profile,
 )
+from can_scrutiny.experiments.training_validation import (
+    TrainingDataValidator,
+)
 
 SCENARIOS = (
     "normal",
@@ -343,6 +346,17 @@ def create_parser() -> argparse.ArgumentParser:
             "Run training-data collection without waiting "
             "for operator confirmation before each capture."
         ),
+    )
+
+    training_data_parser.add_argument(
+        "training_data_action",
+        nargs="?",
+        choices=(
+            "collect",
+            "validate",
+        ),
+        default="collect",
+        help=("Training-data operation. " "Defaults to collection."),
     )
 
     def add_experiment_common_arguments(
@@ -776,6 +790,25 @@ def main() -> None:
 
             loaded_config = config_loader.load(args.config)
 
+            if args.training_data_action == "validate":
+                validator = TrainingDataValidator()
+
+                result = validator.validate(loaded_config.plan)
+
+                print("Training-data validation " "completed successfully.")
+
+                print(f"Validated captures: " f"{len(result.captures)}")
+
+                print(f"ML captures: " f"{result.ml_capture_count}")
+
+                print(f"Replay-source captures: " f"{result.replay_source_count}")
+
+                print(f"Total frames: " f"{result.total_frame_count}")
+
+                print(f"Attack frames: " f"{result.total_attack_frame_count}")
+
+                return
+
             experiment_runner = ExperimentRunner()
 
             before_capture = None
@@ -784,14 +817,14 @@ def main() -> None:
                 before_capture = prompt_for_activity_profile
 
             training_data_runner = TrainingDataRunner(
-                experiment_runner=experiment_runner,
-                interface=loaded_config.interface,
-                before_capture=before_capture,
+                experiment_runner=(experiment_runner),
+                interface=(loaded_config.interface),
+                before_capture=(before_capture),
             )
 
             result = training_data_runner.run_initial_collection(loaded_config.plan)
 
-            print("Training-data collection completed successfully.")
+            print("Training-data collection " "completed successfully.")
 
             print(f"Normal captures: " f"{len(result.normal)}")
 

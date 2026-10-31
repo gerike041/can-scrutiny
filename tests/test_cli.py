@@ -2030,3 +2030,146 @@ def test_cli_training_data_prints_collection_counts(
     assert "Spoofing captures: 1" in captured.out
 
     assert "Replay captures: 1" in captured.out
+
+
+def test_training_data_parser_validate():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "training-data",
+            "validate",
+            "--config",
+            "config/training-data.yaml",
+        ]
+    )
+
+    assert args.command == "training-data"
+
+    assert args.training_data_action == "validate"
+
+    assert args.config == Path("config/training-data.yaml")
+
+
+class FakeTrainingDataValidator:
+    received_plans: list[TrainingDataPlan] = []
+
+    def validate(
+        self,
+        plan: TrainingDataPlan,
+    ):
+        self.received_plans.append(plan)
+
+        return SimpleNamespace(
+            captures=(
+                object(),
+                object(),
+                object(),
+                object(),
+                object(),
+            ),
+            ml_capture_count=4,
+            replay_source_count=1,
+            total_frame_count=1000,
+            total_attack_frame_count=250,
+        )
+
+
+def test_cli_training_data_validate(
+    monkeypatch,
+    capsys,
+):
+    FakeTrainingDataConfigLoader.loaded_paths.clear()
+    FakeTrainingDataValidator.received_plans.clear()
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataValidator",
+        FakeTrainingDataValidator,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "validate",
+            "--config",
+            "config/training-data.yaml",
+        ],
+    )
+
+    cli.main()
+
+    assert FakeTrainingDataConfigLoader.loaded_paths == [
+        Path("config/training-data.yaml")
+    ]
+
+    assert len(FakeTrainingDataValidator.received_plans) == 1
+
+    captured = capsys.readouterr()
+
+    assert "Training-data validation " "completed successfully." in captured.out
+
+    assert "Validated captures: 5" in captured.out
+
+    assert "ML captures: 4" in captured.out
+
+    assert "Replay-source captures: 1" in captured.out
+
+    assert "Total frames: 1000" in captured.out
+
+    assert "Attack frames: 250" in captured.out
+
+
+def test_cli_training_data_validation_error_is_user_friendly(
+    monkeypatch,
+    capsys,
+):
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataConfigLoader",
+        FakeTrainingDataConfigLoader,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "TrainingDataValidator",
+        FailingTrainingDataValidator,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "training-data",
+            "validate",
+            "--config",
+            "config/training-data.yaml",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    assert error.value.code == 1
+
+    captured = capsys.readouterr()
+
+    assert "ERROR: Attack frame count does not " "match ground truth." in captured.err
+
+
+class FailingTrainingDataValidator:
+    def validate(
+        self,
+        plan: TrainingDataPlan,
+    ):
+        raise ValueError("Attack frame count does not " "match ground truth.")
