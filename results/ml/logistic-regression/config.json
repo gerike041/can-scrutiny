@@ -1,0 +1,29 @@
+{
+  "model": "logistic-regression",
+  "max_iter": 1000,
+  "random_state": 42,
+  "feature_names": [
+    "arbitration_id",
+    "is_extended_id",
+    "dlc",
+    "byte_0",
+    "byte_1",
+    "byte_2",
+    "byte_3",
+    "byte_4",
+    "byte_5",
+    "byte_6",
+    "byte_7",
+    "inter_arrival_time",
+    "id_inter_arrival_time",
+    "same_payload_as_previous_id",
+    "changed_byte_count"
+  ],
+  "label_names": [
+    "normal",
+    "fuzzing",
+    "replay",
+    "spoofing"
+  ],
+  "split_seed": 42
+}

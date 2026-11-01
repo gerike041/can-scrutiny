@@ -1,0 +1,4 @@
+partition,frame_count,normal,fuzzing,replay,spoofing
+train,3019437,2772283,8449,235405,3300
+validation,1003438,929287,3013,70225,913
+test,1001635,923584,2080,74431,1540

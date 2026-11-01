@@ -2222,3 +2222,249 @@ def test_cli_training_data_resume_is_forwarded(
     cli.main()
 
     assert FakeTrainingDataRunner.received_resume_values == [True]
+
+
+def test_ml_train_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "train",
+            "--model",
+            "random-forest",
+            "--manifest-file",
+            "custom/manifest.json",
+            "--models-directory",
+            "custom-models",
+            "--results-directory",
+            "custom-results",
+        ]
+    )
+
+    assert args.command == "ml"
+    assert args.ml_command == "train"
+    assert args.model == "random-forest"
+    assert args.manifest_file == "custom/manifest.json"
+    assert args.models_directory == "custom-models"
+    assert args.results_directory == "custom-results"
+
+
+def test_ml_train_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "train",
+            "--model",
+            "logistic-regression",
+        ]
+    )
+
+    assert args.manifest_file == "results/ml/split_manifest.json"
+
+    assert args.models_directory == "models"
+
+    assert args.results_directory == "results/ml"
+
+
+def test_main_executes_ml_training(
+    monkeypatch,
+    capsys,
+):
+    created = {}
+
+    class FakeValidation:
+        macro_f1 = 0.75
+
+    class FakeResult:
+        model_name = "random-forest"
+        validation = FakeValidation()
+
+    class FakeRunner:
+        def __init__(
+            self,
+            *,
+            manifest_file,
+            models_directory,
+            results_directory,
+        ):
+            created["manifest_file"] = manifest_file
+            created["models_directory"] = models_directory
+            created["results_directory"] = results_directory
+
+        def run(
+            self,
+            model_name,
+        ):
+            created["model_name"] = model_name
+            return FakeResult()
+
+    monkeypatch.setattr(
+        cli,
+        "MLTrainingRunner",
+        FakeRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "ml",
+            "train",
+            "--model",
+            "random-forest",
+        ],
+    )
+
+    cli.main()
+
+    assert created["model_name"] == "random-forest"
+
+    assert created["manifest_file"] == Path("results/ml/split_manifest.json")
+
+    assert created["models_directory"] == Path("models")
+
+    assert created["results_directory"] == Path("results/ml")
+
+    output = capsys.readouterr()
+
+    assert "ML training completed successfully." in output.out
+
+    assert "0.750000" in output.out
+
+
+def test_ml_evaluate_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "evaluate",
+            "--model",
+            "random-forest",
+            "--partition",
+            "test",
+            "--manifest-file",
+            "custom/manifest.json",
+            "--models-directory",
+            "custom-models",
+            "--results-directory",
+            "custom-results",
+        ]
+    )
+
+    assert args.command == "ml"
+    assert args.ml_command == "evaluate"
+    assert args.model == "random-forest"
+    assert args.partition == "test"
+
+    assert args.manifest_file == "custom/manifest.json"
+
+    assert args.models_directory == "custom-models"
+
+    assert args.results_directory == "custom-results"
+
+
+def test_ml_evaluate_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "evaluate",
+            "--model",
+            "logistic-regression",
+            "--partition",
+            "validation",
+        ]
+    )
+
+    assert args.manifest_file == "results/ml/split_manifest.json"
+
+    assert args.models_directory == "models"
+
+    assert args.results_directory == "results/ml"
+
+
+def test_main_executes_ml_evaluation(
+    monkeypatch,
+    capsys,
+):
+    created = {}
+
+    class FakeEvaluation:
+        macro_f1 = 0.88
+
+    class FakeResult:
+        model_name = "random-forest"
+        partition = "test"
+        evaluation = FakeEvaluation()
+
+    class FakeRunner:
+        def __init__(
+            self,
+            *,
+            manifest_file,
+            models_directory,
+            results_directory,
+        ):
+            created["manifest_file"] = manifest_file
+
+            created["models_directory"] = models_directory
+
+            created["results_directory"] = results_directory
+
+        def run(
+            self,
+            model_name,
+            *,
+            partition,
+        ):
+            created["model_name"] = model_name
+
+            created["partition"] = partition
+
+            return FakeResult()
+
+    monkeypatch.setattr(
+        cli,
+        "MLEvaluationRunner",
+        FakeRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "ml",
+            "evaluate",
+            "--model",
+            "random-forest",
+            "--partition",
+            "test",
+        ],
+    )
+
+    cli.main()
+
+    assert created["model_name"] == "random-forest"
+
+    assert created["partition"] == "test"
+
+    assert created["manifest_file"] == Path("results/ml/split_manifest.json")
+
+    assert created["models_directory"] == Path("models")
+
+    assert created["results_directory"] == Path("results/ml")
+
+    output = capsys.readouterr()
+
+    assert "ML evaluation completed successfully." in output.out
+
+    assert "Partition: test" in output.out
+
+    assert "0.880000" in output.out

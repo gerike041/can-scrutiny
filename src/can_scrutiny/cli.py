@@ -24,6 +24,14 @@ from can_scrutiny.experiments.activity_profiles import (
 from can_scrutiny.experiments.training_validation import (
     TrainingDataValidator,
 )
+from can_scrutiny.ml.training_runner import (
+    MLTrainingRunner,
+    SUPPORTED_MODELS,
+)
+from can_scrutiny.ml.evaluation_runner import (
+    MLEvaluationRunner,
+    SUPPORTED_PARTITIONS,
+)
 
 SCENARIOS = (
     "normal",
@@ -367,6 +375,99 @@ def create_parser() -> argparse.ArgumentParser:
             "continue an interrupted training-data "
             "collection."
         ),
+    )
+
+    # ---------------------------------------------------------
+    # ml
+    # ---------------------------------------------------------
+
+    ml_parser = subparsers.add_parser(
+        "ml",
+        help="Train and evaluate machine-learning models.",
+    )
+
+    ml_subparsers = ml_parser.add_subparsers(
+        dest="ml_command",
+        required=True,
+    )
+
+    # ---------------------------------------------------------
+    # ml train
+    # ---------------------------------------------------------
+
+    ml_train_parser = ml_subparsers.add_parser(
+        "train",
+        help="Train a CAN Scrutiny machine-learning model.",
+    )
+
+    ml_train_parser.add_argument(
+        "--model",
+        required=True,
+        choices=SUPPORTED_MODELS,
+        help="Machine-learning model to train.",
+    )
+
+    ml_train_parser.add_argument(
+        "--manifest-file",
+        default="results/ml/split_manifest.json",
+        help=(
+            "Capture-level split manifest. " "Default: results/ml/split_manifest.json"
+        ),
+    )
+
+    ml_train_parser.add_argument(
+        "--models-directory",
+        default="models",
+        help=("Directory for trained models. " "Default: models"),
+    )
+
+    ml_train_parser.add_argument(
+        "--results-directory",
+        default="results/ml",
+        help=("Directory for ML results. " "Default: results/ml"),
+    )
+
+    # ---------------------------------------------------------
+    # ml evaluate
+    # ---------------------------------------------------------
+
+    ml_evaluate_parser = ml_subparsers.add_parser(
+        "evaluate",
+        help="Evaluate a trained CAN Scrutiny ML model.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--model",
+        required=True,
+        choices=SUPPORTED_MODELS,
+        help="Trained machine-learning model to evaluate.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--partition",
+        required=True,
+        choices=SUPPORTED_PARTITIONS,
+        help="Dataset partition to evaluate.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--manifest-file",
+        default="results/ml/split_manifest.json",
+        help=(
+            "Capture-level split manifest. " "Default: results/ml/split_manifest.json"
+        ),
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--models-directory",
+        default="models",
+        help=("Directory containing trained models. " "Default: models"),
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--results-directory",
+        default="results/ml",
+        help=("Directory for ML evaluation results. " "Default: results/ml"),
     )
 
     def add_experiment_common_arguments(
@@ -860,6 +961,69 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
+    if args.command == "ml":
+        if args.ml_command == "train":
+            try:
+                runner = MLTrainingRunner(
+                    manifest_file=Path(args.manifest_file),
+                    models_directory=Path(args.models_directory),
+                    results_directory=Path(args.results_directory),
+                )
+
+                result = runner.run(args.model)
+
+                print()
+                print("ML training completed successfully.")
+
+                print(f"Model: {result.model_name}")
+
+                print("Validation Macro-F1: " f"{result.validation.macro_f1:.6f}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
+
+        elif args.ml_command == "evaluate":
+            try:
+                runner = MLEvaluationRunner(
+                    manifest_file=Path(args.manifest_file),
+                    models_directory=Path(args.models_directory),
+                    results_directory=Path(args.results_directory),
+                )
+
+                result = runner.run(
+                    args.model,
+                    partition=args.partition,
+                )
+
+                print()
+                print("ML evaluation completed successfully.")
+
+                print(f"Model: {result.model_name}")
+
+                print(f"Partition: {result.partition}")
+
+                print("Macro-F1: " f"{result.evaluation.macro_f1:.6f}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
 
     return
 
