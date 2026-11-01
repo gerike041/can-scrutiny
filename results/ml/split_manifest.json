@@ -1,0 +1,49 @@
+{
+  "seed": 42,
+  "train": [
+    "data/datasets/normal_002_dataset.csv",
+    "data/datasets/normal_010_dataset.csv",
+    "data/datasets/normal_006_dataset.csv",
+    "data/datasets/normal_008_dataset.csv",
+    "data/datasets/normal_001_dataset.csv",
+    "data/datasets/normal_007_dataset.csv",
+    "data/datasets/fuzzing_002_dataset.csv",
+    "data/datasets/fuzzing_001_dataset.csv",
+    "data/datasets/fuzzing_003_dataset.csv",
+    "data/datasets/fuzzing_010_dataset.csv",
+    "data/datasets/fuzzing_006_dataset.csv",
+    "data/datasets/fuzzing_005_dataset.csv",
+    "data/datasets/spoofing_001_dataset.csv",
+    "data/datasets/spoofing_010_dataset.csv",
+    "data/datasets/spoofing_003_dataset.csv",
+    "data/datasets/spoofing_008_dataset.csv",
+    "data/datasets/spoofing_005_dataset.csv",
+    "data/datasets/spoofing_009_dataset.csv",
+    "data/datasets/replay_001_dataset.csv",
+    "data/datasets/replay_006_dataset.csv",
+    "data/datasets/replay_005_dataset.csv",
+    "data/datasets/replay_003_dataset.csv",
+    "data/datasets/replay_010_dataset.csv",
+    "data/datasets/replay_007_dataset.csv"
+  ],
+  "validation": [
+    "data/datasets/normal_005_dataset.csv",
+    "data/datasets/normal_003_dataset.csv",
+    "data/datasets/fuzzing_009_dataset.csv",
+    "data/datasets/fuzzing_004_dataset.csv",
+    "data/datasets/spoofing_004_dataset.csv",
+    "data/datasets/spoofing_002_dataset.csv",
+    "data/datasets/replay_002_dataset.csv",
+    "data/datasets/replay_008_dataset.csv"
+  ],
+  "test": [
+    "data/datasets/normal_004_dataset.csv",
+    "data/datasets/normal_009_dataset.csv",
+    "data/datasets/fuzzing_007_dataset.csv",
+    "data/datasets/fuzzing_008_dataset.csv",
+    "data/datasets/spoofing_007_dataset.csv",
+    "data/datasets/spoofing_006_dataset.csv",
+    "data/datasets/replay_009_dataset.csv",
+    "data/datasets/replay_004_dataset.csv"
+  ]
+}

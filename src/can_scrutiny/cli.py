@@ -1,8 +1,9 @@
 import argparse
 import sys
 import subprocess
+from pathlib import Path
 
-# Refactor inports
+# Refactor imports
 from can_scrutiny.acquisition.collector import CANCollector
 from can_scrutiny.attacks.fuzzing import FuzzingAttack
 from can_scrutiny.attacks.replay import ReplayAttack
@@ -10,7 +11,27 @@ from can_scrutiny.attacks.spoofing import SpoofingAttack
 from can_scrutiny.acquisition.vcan import setup_vcan
 from can_scrutiny.features.processor import FeatureProcessor
 from can_scrutiny.dataset.builder import DatasetBuilder
-
+from can_scrutiny.experiments.runner import ExperimentRunner
+from can_scrutiny.experiments.training_config import (
+    TrainingDataConfigLoader,
+)
+from can_scrutiny.experiments.training_data import (
+    TrainingDataRunner,
+)
+from can_scrutiny.experiments.activity_profiles import (
+    prompt_for_activity_profile,
+)
+from can_scrutiny.experiments.training_validation import (
+    TrainingDataValidator,
+)
+from can_scrutiny.ml.training_runner import (
+    MLTrainingRunner,
+    SUPPORTED_MODELS,
+)
+from can_scrutiny.ml.evaluation_runner import (
+    MLEvaluationRunner,
+    SUPPORTED_PARTITIONS,
+)
 
 SCENARIOS = (
     "normal",
@@ -18,6 +39,7 @@ SCENARIOS = (
     "replay",
     "spoofing",
 )
+
 
 def parse_hex_data(value: str) -> bytes:
     """Convert hexadecimal CLI input to bytes."""
@@ -30,87 +52,72 @@ def parse_hex_data(value: str) -> bytes:
             "data must contain valid hexadecimal bytes."
         ) from error
 
+
 def create_parser() -> argparse.ArgumentParser:
     """Create CLI argument parser"""
 
     parser = argparse.ArgumentParser(
         prog="can-scrutiny",
-        description= "CAN Scrutiny - CAN intrusion detection research tool"
+        description="CAN Scrutiny - CAN intrusion detection research tool",
     )
 
-    subparsers = parser.add_subparsers(
-        dest= "command",
-        required= True
-    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
     collect_parser = subparsers.add_parser(
-        "collect",
-        help="Collect CAN traffic and stores in raw CSV data"
+        "collect", help="Collect CAN traffic and stores in raw CSV data"
     )
 
     collect_parser.add_argument(
         "--interface",
-        default= "vcan0",
-        help= "SocketCAN interface to use. Default: vcan0"
+        default="vcan0",
+        help="SocketCAN interface to use. Default: vcan0",
     )
 
     collect_parser.add_argument(
-        "--capture-id",
-        required= True,
-        help= "Unique identifier for measurement session"
+        "--capture-id", required=True, help="Unique identifier for measurement session"
     )
 
     collect_parser.add_argument(
-        "--scenario",
-        required= True,
-        choices= SCENARIOS,
-        help="Measurement scenario"
+        "--scenario", required=True, choices=SCENARIOS, help="Measurement scenario"
     )
 
     collect_parser.add_argument(
         "--output-directory",
         default="data/raw",
-        help="Directory for raw measurement files. Default: data/raw"
+        help="Directory for raw measurement files. Default: data/raw",
     )
 
     attack_parser = subparsers.add_parser(
-        "attack",
-        help= "Generate controlled CAN attack traffic"
+        "attack", help="Generate controlled CAN attack traffic"
     )
 
     attack_subparsers = attack_parser.add_subparsers(
-        dest= "attack_command",
-        required= True
+        dest="attack_command", required=True
     )
 
     fuzzing_parser = attack_subparsers.add_parser(
-        "fuzzing",
-        help="Genearte random CAN frames for fuzzing experiments"
+        "fuzzing", help="Genearte random CAN frames for fuzzing experiments"
     )
 
     fuzzing_parser.add_argument(
-        "--interface",
-        default="vcan0",
-        help="CAN interface to use. Default is vcan0"
+        "--interface", default="vcan0", help="CAN interface to use. Default is vcan0"
     )
 
     fuzzing_parser.add_argument(
-        "--capture-id",
-        required= True,
-        help="Identifier of the related CAN capture."
+        "--capture-id", required=True, help="Identifier of the related CAN capture."
     )
 
     fuzzing_parser.add_argument(
         "--attack-run-id",
-        required= True,
-        help="Unique identifier of the attack execution."
+        required=True,
+        help="Unique identifier of the attack execution.",
     )
 
     fuzzing_parser.add_argument(
-    "--frame-count",
-    type=int,
-    default=100,
-    help="Number of fuzzing frames to send. Default: 100",
+        "--frame-count",
+        type=int,
+        default=100,
+        help="Number of fuzzing frames to send. Default: 100",
     )
 
     fuzzing_parser.add_argument(
@@ -290,19 +297,13 @@ def create_parser() -> argparse.ArgumentParser:
         "--ground-truth",
         action="append",
         default=None,
-        help=(
-            "Path to a ground-truth CSV file. "
-            "Can be specified multiple times."
-        ),
+        help=("Path to a ground-truth CSV file. " "Can be specified multiple times."),
     )
 
     dataset_parser.add_argument(
         "--output-directory",
         default="data/datasets",
-        help=(
-            "Directory for generated datasets. "
-            "Default: data/datasets"
-        ),
+        help=("Directory for generated datasets. " "Default: data/datasets"),
     )
 
     dataset_parser.add_argument(
@@ -322,7 +323,365 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    experiment_parser = subparsers.add_parser(
+        "experiment",
+        help=(
+            "Run an automated CAN data collection " "and dataset generation experiment."
+        ),
+    )
+
+    experiment_subparsers = experiment_parser.add_subparsers(
+        dest="experiment_command",
+        required=True,
+    )
+
+    training_data_parser = subparsers.add_parser(
+        "training-data",
+        help="Run training-data collection from a YAML configuration.",
+    )
+
+    training_data_parser.add_argument(
+        "--config",
+        type=Path,
+        required=True,
+        help="Path to the training-data YAML configuration file.",
+    )
+
+    training_data_parser.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help=(
+            "Run training-data collection without waiting "
+            "for operator confirmation before each capture."
+        ),
+    )
+
+    training_data_parser.add_argument(
+        "training_data_action",
+        nargs="?",
+        choices=(
+            "collect",
+            "validate",
+        ),
+        default="collect",
+        help=("Training-data operation. " "Defaults to collection."),
+    )
+
+    training_data_parser.add_argument(
+        "--resume",
+        action="store_true",
+        help=(
+            "Skip already completed captures and "
+            "continue an interrupted training-data "
+            "collection."
+        ),
+    )
+
+    # ---------------------------------------------------------
+    # ml
+    # ---------------------------------------------------------
+
+    ml_parser = subparsers.add_parser(
+        "ml",
+        help="Train and evaluate machine-learning models.",
+    )
+
+    ml_subparsers = ml_parser.add_subparsers(
+        dest="ml_command",
+        required=True,
+    )
+
+    # ---------------------------------------------------------
+    # ml train
+    # ---------------------------------------------------------
+
+    ml_train_parser = ml_subparsers.add_parser(
+        "train",
+        help="Train a CAN Scrutiny machine-learning model.",
+    )
+
+    ml_train_parser.add_argument(
+        "--model",
+        required=True,
+        choices=SUPPORTED_MODELS,
+        help="Machine-learning model to train.",
+    )
+
+    ml_train_parser.add_argument(
+        "--manifest-file",
+        default="results/ml/split_manifest.json",
+        help=(
+            "Capture-level split manifest. " "Default: results/ml/split_manifest.json"
+        ),
+    )
+
+    ml_train_parser.add_argument(
+        "--models-directory",
+        default="models",
+        help=("Directory for trained models. " "Default: models"),
+    )
+
+    ml_train_parser.add_argument(
+        "--results-directory",
+        default="results/ml",
+        help=("Directory for ML results. " "Default: results/ml"),
+    )
+
+    # ---------------------------------------------------------
+    # ml evaluate
+    # ---------------------------------------------------------
+
+    ml_evaluate_parser = ml_subparsers.add_parser(
+        "evaluate",
+        help="Evaluate a trained CAN Scrutiny ML model.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--model",
+        required=True,
+        choices=SUPPORTED_MODELS,
+        help="Trained machine-learning model to evaluate.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--partition",
+        required=True,
+        choices=SUPPORTED_PARTITIONS,
+        help="Dataset partition to evaluate.",
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--manifest-file",
+        default="results/ml/split_manifest.json",
+        help=(
+            "Capture-level split manifest. " "Default: results/ml/split_manifest.json"
+        ),
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--models-directory",
+        default="models",
+        help=("Directory containing trained models. " "Default: models"),
+    )
+
+    ml_evaluate_parser.add_argument(
+        "--results-directory",
+        default="results/ml",
+        help=("Directory for ML evaluation results. " "Default: results/ml"),
+    )
+
+    def add_experiment_common_arguments(
+        parser,
+    ):
+        parser.add_argument(
+            "--capture-id",
+            required=True,
+            help="Unique identifier of the capture.",
+        )
+
+        parser.add_argument(
+            "--interface",
+            default="vcan0",
+            help="SocketCAN interface. Default: vcan0",
+        )
+
+        parser.add_argument(
+            "--duration",
+            type=float,
+            default=60.0,
+            help=("Total experiment duration in seconds. " "Default: 60"),
+        )
+
+        parser.add_argument(
+            "--raw-directory",
+            default="data/raw",
+            help="Raw capture output directory.",
+        )
+
+        parser.add_argument(
+            "--processed-directory",
+            default="data/processed",
+            help="Processed feature output directory.",
+        )
+
+        parser.add_argument(
+            "--ground-truth-directory",
+            default="data/ground_truth",
+            help="Ground Truth output directory.",
+        )
+
+        parser.add_argument(
+            "--dataset-directory",
+            default="data/datasets",
+            help="Labeled dataset output directory.",
+        )
+
+        parser.add_argument(
+            "--timestamp-tolerance",
+            type=float,
+            default=0.005,
+            help=("Ground Truth matching tolerance " "in seconds. Default: 0.005"),
+        )
+
+    def add_attack_experiment_arguments(
+        parser,
+    ):
+        parser.add_argument(
+            "--attack-run-id",
+            required=True,
+            help="Unique identifier of the attack run.",
+        )
+
+        parser.add_argument(
+            "--attack-start",
+            type=float,
+            default=15.0,
+            help=("Attack start time relative to the " "experiment start. Default: 15"),
+        )
+
+    # ---------------------------------------------------------
+    # experiment normal
+    # ---------------------------------------------------------
+
+    experiment_normal_parser = experiment_subparsers.add_parser(
+        "normal",
+        help="Run a normal CAN traffic experiment.",
+    )
+
+    add_experiment_common_arguments(experiment_normal_parser)
+
+    # ---------------------------------------------------------
+    # experiment fuzzing
+    # ---------------------------------------------------------
+
+    experiment_fuzzing_parser = experiment_subparsers.add_parser(
+        "fuzzing",
+        help="Run an automated fuzzing experiment.",
+    )
+
+    add_experiment_common_arguments(experiment_fuzzing_parser)
+
+    add_attack_experiment_arguments(experiment_fuzzing_parser)
+
+    experiment_fuzzing_parser.add_argument(
+        "--attack-duration",
+        type=float,
+        default=30.0,
+        help="Fuzzing duration in seconds. Default: 30",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.01,
+        help=("Delay between fuzzing frames " "in seconds. Default: 0.01"),
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--id-min",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        default=0,
+        help="Minimum CAN identifier. Default: 0x0",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--id-max",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        default=0x7FF,
+        help="Maximum CAN identifier. Default: 0x7FF",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--payload-length",
+        type=int,
+        default=8,
+        help="Generated payload length. Default: 8",
+    )
+
+    experiment_fuzzing_parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional random seed.",
+    )
+
+    # ---------------------------------------------------------
+    # experiment replay
+    # ---------------------------------------------------------
+
+    experiment_replay_parser = experiment_subparsers.add_parser(
+        "replay",
+        help="Run an automated replay experiment.",
+    )
+
+    add_experiment_common_arguments(experiment_replay_parser)
+
+    add_attack_experiment_arguments(experiment_replay_parser)
+
+    experiment_replay_parser.add_argument(
+        "--source-file",
+        required=True,
+        help=("Raw CAN capture used as the " "replay attack source."),
+    )
+
+    experiment_replay_parser.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Replay speed multiplier. Default: 1.0",
+    )
+
+    # ---------------------------------------------------------
+    # experiment spoofing
+    # ---------------------------------------------------------
+
+    experiment_spoofing_parser = experiment_subparsers.add_parser(
+        "spoofing",
+        help="Run an automated spoofing experiment.",
+    )
+
+    add_experiment_common_arguments(experiment_spoofing_parser)
+
+    add_attack_experiment_arguments(experiment_spoofing_parser)
+
+    experiment_spoofing_parser.add_argument(
+        "--attack-duration",
+        type=float,
+        default=30.0,
+        help="Spoofing duration in seconds. Default: 30",
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--interval",
+        type=float,
+        default=0.1,
+        help=("Delay between spoofed frames " "in seconds. Default: 0.1"),
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--arbitration-id",
+        type=lambda value: int(
+            value,
+            0,
+        ),
+        required=True,
+        help=("CAN arbitration identifier. " "Decimal or hexadecimal."),
+    )
+
+    experiment_spoofing_parser.add_argument(
+        "--data",
+        required=True,
+        help="Spoofed CAN payload as hexadecimal.",
+    )
+
     return parser
+
 
 def main() -> None:
     """Main entry point for the CAN Scrutiny CLI."""
@@ -332,10 +691,10 @@ def main() -> None:
 
     if args.command == "collect":
         collector = CANCollector(
-            interface= args.interface,
-            capture_id= args.capture_id,
-            scenario= args.scenario,
-            output_directory= args.output_directory
+            interface=args.interface,
+            capture_id=args.capture_id,
+            scenario=args.scenario,
+            output_directory=args.output_directory,
         )
 
         try:
@@ -348,7 +707,7 @@ def main() -> None:
         if args.attack_command == "fuzzing":
             try:
                 attack = FuzzingAttack(
-                    interface= args.interface,
+                    interface=args.interface,
                     capture_id=args.capture_id,
                     attack_run_id=args.attack_run_id,
                     frame_count=args.frame_count,
@@ -376,7 +735,7 @@ def main() -> None:
                     source_file=args.source_file,
                     speed=args.speed,
                 )
-                
+
                 attack.execute()
             except (RuntimeError, ValueError) as error:
                 print(
@@ -405,7 +764,6 @@ def main() -> None:
                     file=sys.stderr,
                 )
                 sys.exit(1)
-        
 
     if args.command == "setup-vcan":
         try:
@@ -426,9 +784,7 @@ def main() -> None:
                 output_file=args.output_file,
             )
 
-            print(
-                f"Feature extraction completed: {output_file}"
-            )
+            print(f"Feature extraction completed: {output_file}")
 
         except (RuntimeError, ValueError) as error:
             print(
@@ -450,9 +806,7 @@ def main() -> None:
                 output_file=args.output_file,
             )
 
-            print(
-                f"Dataset generation completed: {output_file}"
-            )
+            print(f"Dataset generation completed: {output_file}")
 
         except (RuntimeError, ValueError) as error:
             print(
@@ -460,6 +814,219 @@ def main() -> None:
                 file=sys.stderr,
             )
             sys.exit(1)
+    if args.command == "experiment":
+        try:
+            runner = ExperimentRunner(
+                raw_directory=(args.raw_directory),
+                processed_directory=(args.processed_directory),
+                ground_truth_directory=(args.ground_truth_directory),
+                dataset_directory=(args.dataset_directory),
+                timestamp_tolerance=(args.timestamp_tolerance),
+            )
 
-if __name__ == "__main__": # Atomated start protection.
+            if args.experiment_command == "normal":
+                result = runner.run_normal(
+                    capture_id=args.capture_id,
+                    duration=args.duration,
+                    interface=args.interface,
+                )
+
+            elif args.experiment_command == "fuzzing":
+                result = runner.run_fuzzing(
+                    capture_id=args.capture_id,
+                    attack_run_id=(args.attack_run_id),
+                    duration=args.duration,
+                    attack_start=(args.attack_start),
+                    attack_duration=(args.attack_duration),
+                    interval=args.interval,
+                    interface=args.interface,
+                    id_min=args.id_min,
+                    id_max=args.id_max,
+                    payload_length=(args.payload_length),
+                    seed=args.seed,
+                )
+
+            elif args.experiment_command == "replay":
+                result = runner.run_replay(
+                    capture_id=args.capture_id,
+                    attack_run_id=(args.attack_run_id),
+                    source_file=(args.source_file),
+                    duration=args.duration,
+                    attack_start=(args.attack_start),
+                    speed=args.speed,
+                    interface=args.interface,
+                )
+
+            elif args.experiment_command == "spoofing":
+                result = runner.run_spoofing(
+                    capture_id=args.capture_id,
+                    attack_run_id=(args.attack_run_id),
+                    arbitration_id=(args.arbitration_id),
+                    data=args.data,
+                    duration=args.duration,
+                    attack_start=(args.attack_start),
+                    attack_duration=(args.attack_duration),
+                    interval=args.interval,
+                    interface=args.interface,
+                )
+
+            else:
+                raise RuntimeError("Unsupported experiment command.")
+
+            print("Experiment completed successfully.")
+
+            print(f"Raw capture: " f"{result.raw_file}")
+
+            if result.ground_truth_files:
+                for ground_truth_file in result.ground_truth_files:
+                    print("Ground Truth: " f"{ground_truth_file}")
+
+            print("Processed features: " f"{result.processed_file}")
+
+            print(f"Dataset: " f"{result.dataset_file}")
+
+        except (
+            RuntimeError,
+            ValueError,
+        ) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+    if args.command == "training-data":
+        try:
+            config_loader = TrainingDataConfigLoader()
+
+            loaded_config = config_loader.load(args.config)
+
+            if args.training_data_action == "validate":
+                validator = TrainingDataValidator()
+
+                result = validator.validate(loaded_config.plan)
+
+                print("Training-data validation " "completed successfully.")
+
+                print(f"Validated captures: " f"{len(result.captures)}")
+
+                print(f"ML captures: " f"{result.ml_capture_count}")
+
+                print(f"Replay-source captures: " f"{result.replay_source_count}")
+
+                print(f"Total frames: " f"{result.total_frame_count}")
+
+                print(f"Attack frames: " f"{result.total_attack_frame_count}")
+
+                return
+
+            experiment_runner = ExperimentRunner()
+
+            before_capture = None
+
+            if not args.non_interactive:
+                before_capture = prompt_for_activity_profile
+
+            training_data_runner = TrainingDataRunner(
+                experiment_runner=(experiment_runner),
+                interface=(loaded_config.interface),
+                before_capture=(before_capture),
+            )
+
+            result = training_data_runner.run_initial_collection(
+                loaded_config.plan, resume=args.resume
+            )
+
+            print("Training-data collection " "completed successfully.")
+
+            print(f"Normal captures: " f"{len(result.normal)}")
+
+            print(f"Replay-source captures: " f"{len(result.replay_sources)}")
+
+            print(f"Fuzzing captures: " f"{len(result.fuzzing)}")
+
+            print(f"Spoofing captures: " f"{len(result.spoofing)}")
+
+            print(f"Replay captures: " f"{len(result.replay)}")
+
+            print(f"Skipped captures: " f"{len(result.skipped_capture_ids)}")
+
+        except (
+            RuntimeError,
+            ValueError,
+            FileNotFoundError,
+        ) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+    if args.command == "ml":
+        if args.ml_command == "train":
+            try:
+                runner = MLTrainingRunner(
+                    manifest_file=Path(args.manifest_file),
+                    models_directory=Path(args.models_directory),
+                    results_directory=Path(args.results_directory),
+                )
+
+                result = runner.run(args.model)
+
+                print()
+                print("ML training completed successfully.")
+
+                print(f"Model: {result.model_name}")
+
+                print("Validation Macro-F1: " f"{result.validation.macro_f1:.6f}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
+
+        elif args.ml_command == "evaluate":
+            try:
+                runner = MLEvaluationRunner(
+                    manifest_file=Path(args.manifest_file),
+                    models_directory=Path(args.models_directory),
+                    results_directory=Path(args.results_directory),
+                )
+
+                result = runner.run(
+                    args.model,
+                    partition=args.partition,
+                )
+
+                print()
+                print("ML evaluation completed successfully.")
+
+                print(f"Model: {result.model_name}")
+
+                print(f"Partition: {result.partition}")
+
+                print("Macro-F1: " f"{result.evaluation.macro_f1:.6f}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
+
+    return
+
+
+if __name__ == "__main__":  # Atomated start protection.
     main()

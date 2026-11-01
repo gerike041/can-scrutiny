@@ -1,0 +1,43 @@
+interface: vcan0
+
+normal:
+  prefix: smoke_full_normal
+  capture_count: 1
+  duration: 3.0
+  start_index: 1
+
+replay_sources:
+  prefix: smoke_full_replay_source
+  capture_count: 1
+  duration: 3.0
+  start_index: 1
+
+fuzzing:
+  - capture_id: smoke_full_fuzzing_001
+    attack_run_id: smoke_full_fuzzing_run_001
+    duration: 5.0
+    attack_start: 1.0
+    attack_duration: 2.0
+    interval: 0.02
+    id_min: 0x000
+    id_max: 0x7FF
+    payload_length: 8
+    seed: 42
+
+spoofing:
+  - capture_id: smoke_full_spoofing_001
+    attack_run_id: smoke_full_spoofing_run_001
+    duration: 5.0
+    attack_start: 1.0
+    attack_duration: 2.0
+    arbitration_id: 0x244
+    data: FFFFFFFFFFFFFFFF
+    interval: 0.1
+
+replay:
+  - capture_id: smoke_full_replay_001
+    attack_run_id: smoke_full_replay_run_001
+    source_capture_id: smoke_full_replay_source_001
+    duration: 8.0
+    attack_start: 1.0
+    speed: 1.0

@@ -1,0 +1,41 @@
+{
+  "model": "random-forest",
+  "n_estimators": 100,
+  "max_depth": 16,
+  "min_samples_leaf": 5,
+  "max_features": "sqrt",
+  "max_samples": 0.5,
+  "class_weight_strategy": "sqrt_balanced",
+  "class_weights": {
+    "0": 1.0,
+    "1": 18.11407351015387,
+    "2": 3.4317128379677517,
+    "3": 28.984232913357523
+  },
+  "n_jobs": 2,
+  "random_state": 42,
+  "feature_names": [
+    "arbitration_id",
+    "is_extended_id",
+    "dlc",
+    "byte_0",
+    "byte_1",
+    "byte_2",
+    "byte_3",
+    "byte_4",
+    "byte_5",
+    "byte_6",
+    "byte_7",
+    "inter_arrival_time",
+    "id_inter_arrival_time",
+    "same_payload_as_previous_id",
+    "changed_byte_count"
+  ],
+  "label_names": [
+    "normal",
+    "fuzzing",
+    "replay",
+    "spoofing"
+  ],
+  "split_seed": 42
+}

@@ -1,0 +1,69 @@
+{
+  "accuracy": 0.9570396975199265,
+  "macro_precision": 0.9088485099060041,
+  "macro_recall": 0.9521595690164635,
+  "macro_f1": 0.9272965151285535,
+  "sample_count": 1003438,
+  "labels": [
+    "normal",
+    "fuzzing",
+    "replay",
+    "spoofing"
+  ],
+  "per_class": [
+    {
+      "label": "normal",
+      "precision": 0.9878738830990801,
+      "recall": 0.9654627687678833,
+      "f1": 0.9765397618057657,
+      "support": 929287
+    },
+    {
+      "label": "fuzzing",
+      "precision": 0.9990053050397878,
+      "recall": 1.0,
+      "f1": 0.9995024050422956,
+      "support": 3013
+    },
+    {
+      "label": "replay",
+      "precision": 0.6485148514851485,
+      "recall": 0.8431755072979709,
+      "f1": 0.7331438936661528,
+      "support": 70225
+    },
+    {
+      "label": "spoofing",
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 913
+    }
+  ],
+  "confusion_matrix": [
+    [
+      897192,
+      3,
+      32092,
+      0
+    ],
+    [
+      0,
+      3013,
+      0,
+      0
+    ],
+    [
+      11013,
+      0,
+      59212,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      913
+    ]
+  ]
+}
