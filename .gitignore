@@ -37,3 +37,6 @@ models/*
 # Attack ground-truth data
 data/ground_truth/*
 !data/ground_truth/.gitkeep
+
+# Generated ML figures
+results/ml/figures/
