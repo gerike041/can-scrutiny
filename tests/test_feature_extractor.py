@@ -65,9 +65,7 @@ def test_inter_arrival_time_uses_previous_frame():
         timestamp=100.25,
     )
 
-    assert features["inter_arrival_time"] == pytest.approx(
-        0.25
-    )
+    assert features["inter_arrival_time"] == pytest.approx(0.25)
 
 
 def test_id_inter_arrival_time_uses_previous_same_id():
@@ -106,13 +104,9 @@ def test_id_inter_arrival_time_uses_previous_same_id():
         timestamp=100.05,
     )
 
-    assert features["inter_arrival_time"] == pytest.approx(
-        0.03
-    )
+    assert features["inter_arrival_time"] == pytest.approx(0.03)
 
-    assert features["id_inter_arrival_time"] == pytest.approx(
-        0.05
-    )
+    assert features["id_inter_arrival_time"] == pytest.approx(0.05)
 
 
 def test_same_payload_as_previous_id_is_detected():
@@ -400,3 +394,188 @@ def test_feature_names_match_returned_features():
     )
 
     assert tuple(features.keys()) == FeatureExtractor.FEATURE_NAMES
+
+
+def test_first_frame_has_empty_history_features():
+    extractor = FeatureExtractor()
+
+    message = can.Message(
+        arbitration_id=0x244,
+        data=[
+            0x01,
+            0x02,
+            0x03,
+            0x04,
+            0x05,
+            0x06,
+            0x07,
+            0x08,
+        ],
+        is_extended_id=False,
+    )
+
+    features = extractor.extract(
+        message,
+        timestamp=1.0,
+    )
+
+    assert features["payload_repeat_count_last_20"] == 0
+
+    assert features["payload_unique_ratio_last_20"] == 1.0
+
+    assert features["id_seen_before"] == 0
+
+    assert features["id_count_last_100"] == 0
+
+
+def test_payload_history_detects_non_consecutive_repeat():
+    extractor = FeatureExtractor()
+
+    first = can.Message(
+        arbitration_id=0x244,
+        data=[
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+        ],
+        is_extended_id=False,
+    )
+
+    second = can.Message(
+        arbitration_id=0x244,
+        data=[
+            0x10,
+            0x20,
+            0x30,
+            0x40,
+            0x50,
+            0x60,
+            0x70,
+            0x80,
+        ],
+        is_extended_id=False,
+    )
+
+    third = can.Message(
+        arbitration_id=0x244,
+        data=[
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+            0xAA,
+            0x55,
+        ],
+        is_extended_id=False,
+    )
+
+    extractor.extract(
+        first,
+        timestamp=1.0,
+    )
+
+    extractor.extract(
+        second,
+        timestamp=2.0,
+    )
+
+    features = extractor.extract(
+        third,
+        timestamp=3.0,
+    )
+
+    assert features["same_payload_as_previous_id"] == 0
+
+    assert features["payload_repeat_count_last_20"] == 1
+
+    assert features["payload_unique_ratio_last_20"] == 1.0
+
+
+def test_id_history_tracks_previous_occurrences():
+    extractor = FeatureExtractor()
+
+    first = can.Message(
+        arbitration_id=0x244,
+        data=[0x01],
+        is_extended_id=False,
+    )
+
+    other = can.Message(
+        arbitration_id=0x188,
+        data=[0x02],
+        is_extended_id=False,
+    )
+
+    third = can.Message(
+        arbitration_id=0x244,
+        data=[0x03],
+        is_extended_id=False,
+    )
+
+    first_features = extractor.extract(
+        first,
+        timestamp=1.0,
+    )
+
+    extractor.extract(
+        other,
+        timestamp=2.0,
+    )
+
+    third_features = extractor.extract(
+        third,
+        timestamp=3.0,
+    )
+
+    assert first_features["id_seen_before"] == 0
+
+    assert first_features["id_count_last_100"] == 0
+
+    assert third_features["id_seen_before"] == 1
+
+    assert third_features["id_count_last_100"] == 1
+
+
+def test_reset_clears_history_features():
+    extractor = FeatureExtractor()
+
+    message = can.Message(
+        arbitration_id=0x244,
+        data=[
+            0xAA,
+            0x55,
+        ],
+        is_extended_id=False,
+    )
+
+    extractor.extract(
+        message,
+        timestamp=1.0,
+    )
+
+    extractor.extract(
+        message,
+        timestamp=2.0,
+    )
+
+    extractor.reset()
+
+    features = extractor.extract(
+        message,
+        timestamp=3.0,
+    )
+
+    assert features["payload_repeat_count_last_20"] == 0
+
+    assert features["payload_unique_ratio_last_20"] == 1.0
+
+    assert features["id_seen_before"] == 0
+
+    assert features["id_count_last_100"] == 0
