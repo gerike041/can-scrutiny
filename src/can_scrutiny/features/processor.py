@@ -30,39 +30,25 @@ class FeatureProcessor:
         "scenario",
     )
 
-    def __init__(
-        self,
-        output_directory: str = "data/processed"
-    ):
+    def __init__(self, output_directory: str = "data/processed"):
         self.output_directory = Path(output_directory)
-        self.extractor =  FeatureExtractor()
+        self.extractor = FeatureExtractor()
 
-    def process_file(
-        self,
-        source_file: str,
-        output_file: str | None = None
-    ) -> Path:
+    def process_file(self, source_file: str, output_file: str | None = None) -> Path:
         """Process one CANCollector CSV file."""
 
         source_path = Path(source_file)
 
         if not source_path.exists():
-            raise RuntimeError(
-                f"Source CAN capture does not exist: {source_path}"
-            )
+            raise RuntimeError(f"Source CAN capture does not exist: {source_path}")
 
         if output_file is None:
-             output_path = (
-                self.output_directory
-                / f"{source_path.stem}_features.csv"
-            )
+            output_path = self.output_directory / f"{source_path.stem}_features.csv"
         else:
             output_path = Path(output_file)
 
         if output_path.exists():
-            raise RuntimeError(
-                f"Processed feature file already exists: {output_path}"
-            )
+            raise RuntimeError(f"Processed feature file already exists: {output_path}")
 
         output_path.parent.mkdir(
             parents=True,
@@ -72,10 +58,7 @@ class FeatureProcessor:
         self.extractor.reset()
 
         try:
-            self._process_csv(
-                source_path = source_path,
-                output_path = output_path
-            )
+            self._process_csv(source_path=source_path, output_path=output_path)
         except:
             if output_path.exists():
                 output_path.unlink()
@@ -84,29 +67,17 @@ class FeatureProcessor:
 
         return output_path
 
-    def _process_csv(
-        self,
-        source_path: Path,
-        output_path: Path
-    ) -> None:
+    def _process_csv(self, source_path: Path, output_path: Path) -> None:
         """Read raw CAN data and write extracted features."""
 
-        with source_path.open(
-            newline=""
-        )as source_csv:
+        with source_path.open(newline="") as source_csv:
 
             reader = csv.DictReader(source_csv)
 
-
             if reader.fieldnames is None:
-                raise RuntimeError(
-                    "Source CAN capture does not contain a CSV header."
-                )
+                raise RuntimeError("Source CAN capture does not contain a CSV header.")
 
-            missing_columns = (
-                self.REQUIRED_COLUMNS
-                - set(reader.fieldnames)
-            )
+            missing_columns = self.REQUIRED_COLUMNS - set(reader.fieldnames)
 
             if missing_columns:
                 raise RuntimeError(
@@ -114,29 +85,19 @@ class FeatureProcessor:
                     + ", ".join(sorted(missing_columns))
                 )
 
-            output_columns = (
-                list(self.METADATA_COLUMNS)
-                + list(FeatureExtractor.FEATURE_NAMES)
+            output_columns = list(self.METADATA_COLUMNS) + list(
+                FeatureExtractor.FEATURE_NAMES
             )
 
-            with output_path.open(
-                "x",
-                newline= ""
-            ) as output_csv:
+            with output_path.open("x", newline="") as output_csv:
 
-                writer = csv.DictWriter(
-                    output_csv,
-                    fieldnames= output_columns
-                )
+                writer = csv.DictWriter(output_csv, fieldnames=output_columns)
 
                 writer.writeheader()
 
                 frame_found = False
 
-                for row_number, row in enumerate(
-                    reader,
-                    start=2
-                ):
+                for row_number, row in enumerate(reader, start=2):
                     try:
                         processed_row = self._process_row(row)
                     except (ValueError, TypeError) as error:
@@ -153,45 +114,33 @@ class FeatureProcessor:
                     raise RuntimeError(
                         "Source CAN capture does not contain any CAN frames."
                     )
-    def _process_row(
-            self,
-            row: dict[str, str]
-    ) -> dict[str, int | float | str]:
+
+    def _process_row(self, row: dict[str, str]) -> dict[str, int | float | str]:
         """Convert one raw CSV row into extracted features."""
 
-        timestamp = float(
-            row["timestamp"]
-        )
+        timestamp = float(row["timestamp"])
 
-        relative_time = float(
-            row["relative_time"]
-        )
+        relative_time = float(row["relative_time"])
 
         if not math.isfinite(relative_time):
-            raise ValueError(
-                "relative_time must be finite."
-            )
+            raise ValueError("relative_time must be finite.")
 
         if relative_time < 0:
-            raise ValueError(
-                "relative_time cannot be negative."
-            )
+            raise ValueError("relative_time cannot be negative.")
 
-        arbitration_id = int(
-            row["arbitration_id"]
-        )
+        arbitration_id = int(row["arbitration_id"])
 
-        is_extended_id = self._parse_boolean(
-            row["is_extended_id"]
-        )
+        is_extended_id = self._parse_boolean(row["is_extended_id"])
 
-        dlc = int(
-            row["dlc"]
-        )
+        dlc = int(row["dlc"])
 
-        data = bytes.fromhex(
-            row["data"]
-        )
+        data = bytes.fromhex(row["data"])
+
+        if dlc < 0 or dlc > 8:
+            raise ValueError("CAN DLC must be between 0 and 8.")
+
+        if len(data) != dlc:
+            raise ValueError("CAN DLC does not match payload length.")
 
         message = can.Message(
             arbitration_id=arbitration_id,
@@ -230,6 +179,4 @@ class FeatureProcessor:
         if normalized_value == "false":
             return False
 
-        raise ValueError(
-            f"Invalid boolean value: '{value}'."
-        )
+        raise ValueError(f"Invalid boolean value: '{value}'.")

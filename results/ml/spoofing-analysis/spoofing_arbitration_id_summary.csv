@@ -1,0 +1,7 @@
+group,arbitration_id,frame_count
+train spoofing,392,1920
+train spoofing,580,1380
+validation spoofing,392,540
+validation spoofing,580,373
+test spoofing,580,1280
+test spoofing,392,260

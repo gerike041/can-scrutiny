@@ -1,0 +1,85 @@
+{
+  "partition": "challenge_v1",
+  "capture_ids": [
+    "normal_004",
+    "normal_009",
+    "fuzzing_007",
+    "fuzzing_008",
+    "spoofing_007",
+    "spoofing_006",
+    "replay_009",
+    "replay_004"
+  ],
+  "attack_threshold": 0.5,
+  "stage1_model_file": "models/production/hybrid-random-forest-v2/stage1-attack-detector.joblib",
+  "stage2_model_file": "models/production/hybrid-random-forest-v2/stage2-attack-classifier.joblib",
+  "evaluation": {
+    "accuracy": 0.9614440389962411,
+    "macro_precision": 0.9003771348211234,
+    "macro_recall": 0.9622583408930647,
+    "macro_f1": 0.9279827340187043,
+    "sample_count": 1001635,
+    "labels": [
+      "normal",
+      "fuzzing",
+      "replay",
+      "spoofing"
+    ],
+    "per_class": [
+      {
+        "label": "normal",
+        "precision": 0.9903804274946887,
+        "recall": 0.9675860560598711,
+        "f1": 0.9788505573382273,
+        "support": 923584
+      },
+      {
+        "label": "fuzzing",
+        "precision": 0.935672514619883,
+        "recall": 1.0,
+        "f1": 0.9667673716012085,
+        "support": 2080
+      },
+      {
+        "label": "replay",
+        "precision": 0.6883008123272758,
+        "recall": 0.8833953594604399,
+        "f1": 0.7737395489500409,
+        "support": 74431
+      },
+      {
+        "label": "spoofing",
+        "precision": 0.9871547848426461,
+        "recall": 0.9980519480519481,
+        "f1": 0.9925734581853407,
+        "support": 1540
+      }
+    ],
+    "confusion_matrix": [
+      [
+        893647,
+        141,
+        29776,
+        20
+      ],
+      [
+        0,
+        2080,
+        0,
+        0
+      ],
+      [
+        8679,
+        0,
+        65752,
+        0
+      ],
+      [
+        1,
+        2,
+        0,
+        1537
+      ]
+    ]
+  }
+}
