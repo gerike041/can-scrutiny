@@ -239,3 +239,173 @@ def test_invalid_stage2_prediction_is_rejected():
         predictor.predict(make_features())
 
     assert "Stage 2" in str(error.value)
+
+
+def test_batch_prediction_matches_single_prediction():
+    class FakeStage1Model:
+        classes_ = np.asarray(
+            [
+                0,
+                1,
+            ]
+        )
+
+        def predict_proba(
+            self,
+            features,
+        ):
+            attack_probability = features[
+                :,
+                0,
+            ]
+
+            return np.column_stack(
+                (
+                    1.0 - attack_probability,
+                    attack_probability,
+                )
+            )
+
+    class FakeStage2Model:
+        def predict(
+            self,
+            features,
+        ):
+            result = []
+
+            for row in features:
+                value = row[1]
+
+                if value < 1.0:
+                    result.append(1)
+
+                elif value < 2.0:
+                    result.append(2)
+
+                else:
+                    result.append(3)
+
+            return np.asarray(
+                result,
+                dtype=np.uint8,
+            )
+
+    predictor = HybridPredictor(
+        stage1_model=(FakeStage1Model()),
+        stage2_model=(FakeStage2Model()),
+        attack_threshold=0.50,
+    )
+
+    matrix = np.zeros(
+        (
+            6,
+            len(HYBRID_FEATURE_COLUMNS),
+        ),
+        dtype=np.float64,
+    )
+
+    # Stage 1 attack probabilities.
+    matrix[
+        :,
+        0,
+    ] = [
+        0.10,
+        0.49,
+        0.50,
+        0.60,
+        0.80,
+        0.99,
+    ]
+
+    # Stage 2 classes for attack rows.
+    matrix[
+        :,
+        1,
+    ] = [
+        0.0,
+        0.0,
+        0.0,
+        1.5,
+        2.5,
+        0.5,
+    ]
+
+    batch = predictor.predict_batch(matrix)
+
+    single_predictions = []
+
+    single_probabilities = []
+
+    for row in matrix:
+        features = {
+            feature_name: float(row[index])
+            for index, feature_name in enumerate(HYBRID_FEATURE_COLUMNS)
+        }
+
+        prediction = predictor.predict(features)
+
+        single_predictions.append(prediction.label_id)
+
+        single_probabilities.append(prediction.attack_probability)
+
+    assert np.array_equal(
+        batch.label_ids,
+        np.asarray(
+            single_predictions,
+            dtype=np.uint8,
+        ),
+    )
+
+    assert np.allclose(
+        batch.attack_probabilities,
+        np.asarray(
+            single_probabilities,
+            dtype=np.float64,
+        ),
+    )
+
+
+def test_batch_prediction_rejects_invalid_feature_count():
+    class FakeStage1Model:
+        classes_ = np.asarray(
+            [
+                0,
+                1,
+            ]
+        )
+
+        def predict_proba(
+            self,
+            features,
+        ):
+            return np.zeros(
+                (
+                    len(features),
+                    2,
+                )
+            )
+
+    class FakeStage2Model:
+        def predict(
+            self,
+            features,
+        ):
+            return np.ones(
+                len(features),
+                dtype=np.uint8,
+            )
+
+    predictor = HybridPredictor(
+        stage1_model=(FakeStage1Model()),
+        stage2_model=(FakeStage2Model()),
+    )
+
+    invalid = np.zeros(
+        (
+            5,
+            len(HYBRID_FEATURE_COLUMNS) - 1,
+        )
+    )
+
+    with pytest.raises(ValueError):
+        predictor.predict_batch(invalid)

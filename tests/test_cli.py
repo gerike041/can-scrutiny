@@ -2275,36 +2275,36 @@ def test_main_executes_ml_training(
 ):
     created = {}
 
-    class FakeValidation:
-        macro_f1 = 0.75
+    model_name = cli.SUPPORTED_MODELS[0]
 
-    class FakeResult:
-        model_name = "random-forest"
-        validation = FakeValidation()
-
-    class FakeRunner:
+    class FakeMLTrainingRunner:
         def __init__(
             self,
-            *,
             manifest_file,
             models_directory,
             results_directory,
         ):
             created["manifest_file"] = manifest_file
+
             created["models_directory"] = models_directory
+
             created["results_directory"] = results_directory
 
         def run(
             self,
-            model_name,
+            received_model_name,
         ):
-            created["model_name"] = model_name
-            return FakeResult()
+            created["model_name"] = received_model_name
+
+            return SimpleNamespace(
+                model_name=(received_model_name),
+                validation=SimpleNamespace(macro_f1=0.912345),
+            )
 
     monkeypatch.setattr(
         cli,
         "MLTrainingRunner",
-        FakeRunner,
+        FakeMLTrainingRunner,
     )
 
     monkeypatch.setattr(
@@ -2315,13 +2315,13 @@ def test_main_executes_ml_training(
             "ml",
             "train",
             "--model",
-            "random-forest",
+            model_name,
         ],
     )
 
     cli.main()
 
-    assert created["model_name"] == "random-forest"
+    assert created["model_name"] == model_name
 
     assert created["manifest_file"] == Path("results/ml/split_manifest.json")
 
@@ -2329,11 +2329,13 @@ def test_main_executes_ml_training(
 
     assert created["results_directory"] == Path("results/ml")
 
-    output = capsys.readouterr()
+    captured = capsys.readouterr()
 
-    assert "ML training completed successfully." in output.out
+    assert "ML training completed successfully." in captured.out
 
-    assert "0.750000" in output.out
+    assert f"Model: {model_name}" in captured.out
+
+    assert "Validation Macro-F1: 0.912345" in captured.out
 
 
 def test_ml_evaluate_parser_arguments():
@@ -2395,18 +2397,13 @@ def test_main_executes_ml_evaluation(
 ):
     created = {}
 
-    class FakeEvaluation:
-        macro_f1 = 0.88
+    model_name = cli.SUPPORTED_MODELS[0]
 
-    class FakeResult:
-        model_name = "random-forest"
-        partition = "test"
-        evaluation = FakeEvaluation()
+    partition = cli.SUPPORTED_PARTITIONS[0]
 
-    class FakeRunner:
+    class FakeMLEvaluationRunner:
         def __init__(
             self,
-            *,
             manifest_file,
             models_directory,
             results_directory,
@@ -2419,20 +2416,23 @@ def test_main_executes_ml_evaluation(
 
         def run(
             self,
-            model_name,
-            *,
+            received_model_name,
             partition,
         ):
-            created["model_name"] = model_name
+            created["model_name"] = received_model_name
 
             created["partition"] = partition
 
-            return FakeResult()
+            return SimpleNamespace(
+                model_name=(received_model_name),
+                partition=partition,
+                evaluation=SimpleNamespace(macro_f1=0.876543),
+            )
 
     monkeypatch.setattr(
         cli,
         "MLEvaluationRunner",
-        FakeRunner,
+        FakeMLEvaluationRunner,
     )
 
     monkeypatch.setattr(
@@ -2443,28 +2443,365 @@ def test_main_executes_ml_evaluation(
             "ml",
             "evaluate",
             "--model",
-            "random-forest",
+            model_name,
             "--partition",
-            "test",
+            partition,
         ],
     )
 
     cli.main()
 
-    assert created["model_name"] == "random-forest"
+    assert created["model_name"] == model_name
 
-    assert created["partition"] == "test"
+    assert created["partition"] == partition
 
     assert created["manifest_file"] == Path("results/ml/split_manifest.json")
 
-    assert created["models_directory"] == Path("models")
+    captured = capsys.readouterr()
+
+    assert "ML evaluation completed successfully." in captured.out
+
+    assert f"Model: {model_name}" in captured.out
+
+    assert f"Partition: {partition}" in captured.out
+
+    assert "Macro-F1: 0.876543" in captured.out
+
+
+def test_hybrid_training_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "train-hybrid",
+        ]
+    )
+
+    assert args.command == "ml"
+
+    assert args.ml_command == "train-hybrid"
+
+    assert args.manifest == Path("results/ml/split_manifest_v2.json")
+
+    assert args.dataset_directory == Path("data/datasets_v2")
+
+    assert args.output_directory == Path("models/production/" "hybrid-random-forest-v2")
+
+    assert args.overwrite is False
+
+
+def test_main_executes_hybrid_training(
+    monkeypatch,
+    capsys,
+):
+    created = {}
+
+    class FakeHybridTrainingRunner:
+        def __init__(
+            self,
+            dataset_directory,
+        ):
+            created["dataset_directory"] = dataset_directory
+
+        def run(
+            self,
+            manifest_file,
+            output_directory,
+            overwrite=False,
+        ):
+            created["manifest_file"] = manifest_file
+
+            created["output_directory"] = output_directory
+
+            created["overwrite"] = overwrite
+
+            return object()
+
+    monkeypatch.setattr(
+        cli,
+        "HybridTrainingRunner",
+        FakeHybridTrainingRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "ml",
+            "train-hybrid",
+        ],
+    )
+
+    cli.main()
+
+    assert created["dataset_directory"] == Path("data/datasets_v2")
+
+    assert created["manifest_file"] == Path("results/ml/" "split_manifest_v2.json")
+
+    assert created["output_directory"] == Path(
+        "models/production/" "hybrid-random-forest-v2"
+    )
+
+    assert created["overwrite"] is False
+
+    captured = capsys.readouterr()
+
+    assert "Hybrid model training " "completed successfully." in captured.out
+
+    assert "models/production/" "hybrid-random-forest-v2" in captured.out
+
+
+def test_hybrid_evaluation_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "evaluate-hybrid",
+            "--partition",
+            "validation",
+        ]
+    )
+
+    assert args.command == "ml"
+
+    assert args.ml_command == "evaluate-hybrid"
+
+    assert args.partition == "validation"
+
+    assert args.manifest == Path("results/ml/split_manifest_v2.json")
+
+    assert args.dataset_directory == Path("data/datasets_v2")
+
+    assert args.models_directory == Path("models/production/" "hybrid-random-forest-v2")
+
+    assert args.results_directory == Path("results/ml")
+
+    assert args.attack_threshold == pytest.approx(0.50)
+
+
+def test_hybrid_evaluation_parser_arguments():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "ml",
+            "evaluate-hybrid",
+            "--partition",
+            "challenge_v1",
+            "--manifest",
+            "results/custom_manifest.json",
+            "--dataset-directory",
+            "data/custom_datasets",
+            "--models-directory",
+            "models/custom_hybrid",
+            "--results-directory",
+            "results/custom",
+            "--attack-threshold",
+            "0.65",
+        ]
+    )
+
+    assert args.partition == "challenge_v1"
+
+    assert args.manifest == Path("results/custom_manifest.json")
+
+    assert args.dataset_directory == Path("data/custom_datasets")
+
+    assert args.models_directory == Path("models/custom_hybrid")
+
+    assert args.results_directory == Path("results/custom")
+
+    assert args.attack_threshold == pytest.approx(0.65)
+
+
+def test_main_executes_hybrid_evaluation(
+    monkeypatch,
+    capsys,
+):
+    created = {}
+
+    class FakeHybridEvaluationRunner:
+        def __init__(
+            self,
+            *,
+            manifest_file,
+            dataset_directory,
+            models_directory,
+            results_directory,
+            attack_threshold,
+        ):
+            created["manifest_file"] = manifest_file
+
+            created["dataset_directory"] = dataset_directory
+
+            created["models_directory"] = models_directory
+
+            created["results_directory"] = results_directory
+
+            created["attack_threshold"] = attack_threshold
+
+        def run(
+            self,
+            *,
+            partition,
+        ):
+            created["partition"] = partition
+
+            return SimpleNamespace(
+                partition=partition,
+                capture_ids=(
+                    "capture_001",
+                    "capture_002",
+                ),
+                evaluation=SimpleNamespace(
+                    sample_count=1234,
+                    macro_f1=0.923645,
+                ),
+                metrics_file=Path(
+                    "results/ml/" "hybrid-random-forest-v2/" "validation_metrics.json"
+                ),
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "HybridEvaluationRunner",
+        FakeHybridEvaluationRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "ml",
+            "evaluate-hybrid",
+            "--partition",
+            "validation",
+        ],
+    )
+
+    cli.main()
+
+    assert created["manifest_file"] == Path("results/ml/" "split_manifest_v2.json")
+
+    assert created["dataset_directory"] == Path("data/datasets_v2")
+
+    assert created["models_directory"] == Path(
+        "models/production/" "hybrid-random-forest-v2"
+    )
 
     assert created["results_directory"] == Path("results/ml")
 
-    output = capsys.readouterr()
+    assert created["attack_threshold"] == pytest.approx(0.50)
 
-    assert "ML evaluation completed successfully." in output.out
+    assert created["partition"] == "validation"
 
-    assert "Partition: test" in output.out
+    captured = capsys.readouterr()
 
-    assert "0.880000" in output.out
+    assert "Hybrid model evaluation " "completed successfully." in captured.out
+
+    assert "Partition: validation" in captured.out
+
+    assert "Captures: 2" in captured.out
+
+    assert "Frames: 1234" in captured.out
+
+    assert "Macro-F1: 0.923645" in captured.out
+
+
+def test_main_executes_hybrid_evaluation(
+    monkeypatch,
+    capsys,
+):
+    created = {}
+
+    class FakeHybridEvaluationRunner:
+        def __init__(
+            self,
+            *,
+            manifest_file,
+            dataset_directory,
+            models_directory,
+            results_directory,
+            attack_threshold,
+        ):
+            created["manifest_file"] = manifest_file
+
+            created["dataset_directory"] = dataset_directory
+
+            created["models_directory"] = models_directory
+
+            created["results_directory"] = results_directory
+
+            created["attack_threshold"] = attack_threshold
+
+        def run(
+            self,
+            *,
+            partition,
+        ):
+            created["partition"] = partition
+
+            return SimpleNamespace(
+                partition=partition,
+                capture_ids=(
+                    "capture_001",
+                    "capture_002",
+                ),
+                evaluation=SimpleNamespace(
+                    sample_count=1234,
+                    macro_f1=0.923645,
+                ),
+                metrics_file=Path(
+                    "results/ml/" "hybrid-random-forest-v2/" "validation_metrics.json"
+                ),
+            )
+
+    monkeypatch.setattr(
+        cli,
+        "HybridEvaluationRunner",
+        FakeHybridEvaluationRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "ml",
+            "evaluate-hybrid",
+            "--partition",
+            "validation",
+        ],
+    )
+
+    cli.main()
+
+    assert created["manifest_file"] == Path("results/ml/" "split_manifest_v2.json")
+
+    assert created["dataset_directory"] == Path("data/datasets_v2")
+
+    assert created["models_directory"] == Path(
+        "models/production/" "hybrid-random-forest-v2"
+    )
+
+    assert created["results_directory"] == Path("results/ml")
+
+    assert created["attack_threshold"] == pytest.approx(0.50)
+
+    assert created["partition"] == "validation"
+
+    captured = capsys.readouterr()
+
+    assert "Hybrid model evaluation " "completed successfully." in captured.out
+
+    assert "Partition: validation" in captured.out
+
+    assert "Captures: 2" in captured.out
+
+    assert "Frames: 1234" in captured.out
+
+    assert "Macro-F1: 0.923645" in captured.out

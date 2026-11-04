@@ -29,8 +29,13 @@ from can_scrutiny.ml.training_runner import (
     SUPPORTED_MODELS,
 )
 from can_scrutiny.ml.evaluation_runner import (
+    HybridEvaluationRunner,
     MLEvaluationRunner,
+    SUPPORTED_HYBRID_PARTITIONS,
     SUPPORTED_PARTITIONS,
+)
+from can_scrutiny.ml.hybrid_training_runner import (
+    HybridTrainingRunner,
 )
 
 SCENARIOS = (
@@ -468,6 +473,104 @@ def create_parser() -> argparse.ArgumentParser:
         "--results-directory",
         default="results/ml",
         help=("Directory for ML evaluation results. " "Default: results/ml"),
+    )
+
+    # ---------------------------------------------------------
+    # ml train-hybrid
+    # ---------------------------------------------------------
+
+    hybrid_train_parser = ml_subparsers.add_parser(
+        "train-hybrid",
+        help=("Train the two-stage hybrid " "Random Forest IDS model."),
+    )
+
+    hybrid_train_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=Path("results/ml/split_manifest_v2.json"),
+        help=("Dataset split manifest. " "Default: results/ml/split_manifest_v2.json"),
+    )
+
+    hybrid_train_parser.add_argument(
+        "--dataset-directory",
+        type=Path,
+        default=Path("data/datasets_v2"),
+        help=(
+            "Directory containing labeled "
+            "training datasets. "
+            "Default: data/datasets_v2"
+        ),
+    )
+
+    hybrid_train_parser.add_argument(
+        "--output-directory",
+        type=Path,
+        default=Path("models/production/" "hybrid-random-forest-v2"),
+        help=(
+            "Directory for trained hybrid models. "
+            "Default: models/production/"
+            "hybrid-random-forest-v2"
+        ),
+    )
+
+    hybrid_train_parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help=("Allow existing hybrid model files " "to be replaced."),
+    )
+    # ---------------------------------------------------------
+    # ml evaluate-hybrid
+    # ---------------------------------------------------------
+
+    hybrid_evaluate_parser = ml_subparsers.add_parser(
+        "evaluate-hybrid",
+        help=("Evaluate the two-stage hybrid " "Random Forest IDS model."),
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--partition",
+        required=True,
+        choices=SUPPORTED_HYBRID_PARTITIONS,
+        help="Dataset partition to evaluate.",
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=Path("results/ml/split_manifest_v2.json"),
+        help=("Dataset split manifest. " "Default: results/ml/split_manifest_v2.json"),
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--dataset-directory",
+        type=Path,
+        default=Path("data/datasets_v2"),
+        help=("Directory containing labeled datasets. " "Default: data/datasets_v2"),
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--models-directory",
+        type=Path,
+        default=Path("models/production/" "hybrid-random-forest-v2"),
+        help=(
+            "Directory containing the hybrid models. "
+            "Default: models/production/"
+            "hybrid-random-forest-v2"
+        ),
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--results-directory",
+        type=Path,
+        default=Path("results/ml"),
+        help=("Directory for evaluation results. " "Default: results/ml"),
+    )
+
+    hybrid_evaluate_parser.add_argument(
+        "--attack-threshold",
+        type=float,
+        default=0.50,
+        help=("Stage 1 attack probability threshold. " "Default: 0.50"),
     )
 
     def add_experiment_common_arguments(
@@ -1017,6 +1120,73 @@ def main() -> None:
                 FileNotFoundError,
                 RuntimeError,
                 ValueError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
+
+        elif args.ml_command == "train-hybrid":
+            try:
+                runner = HybridTrainingRunner(
+                    dataset_directory=(args.dataset_directory)
+                )
+
+                runner.run(
+                    manifest_file=(args.manifest),
+                    output_directory=(args.output_directory),
+                    overwrite=(args.overwrite),
+                )
+
+                print()
+                print("Hybrid model training " "completed successfully.")
+
+                print("Models directory: " f"{args.output_directory}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+                OSError,
+            ) as error:
+                print(
+                    f"ERROR: {error}",
+                    file=sys.stderr,
+                )
+
+                sys.exit(1)
+        elif args.ml_command == "evaluate-hybrid":
+            try:
+                runner = HybridEvaluationRunner(
+                    manifest_file=(args.manifest),
+                    dataset_directory=(args.dataset_directory),
+                    models_directory=(args.models_directory),
+                    results_directory=(args.results_directory),
+                    attack_threshold=(args.attack_threshold),
+                )
+
+                result = runner.run(partition=(args.partition))
+
+                print()
+                print("Hybrid model evaluation " "completed successfully.")
+
+                print(f"Partition: " f"{result.partition}")
+
+                print(f"Captures: " f"{len(result.capture_ids)}")
+
+                print(f"Frames: " f"{result.evaluation.sample_count}")
+
+                print("Macro-F1: " f"{result.evaluation.macro_f1:.6f}")
+
+                print("Metrics: " f"{result.metrics_file}")
+
+            except (
+                FileNotFoundError,
+                RuntimeError,
+                ValueError,
+                OSError,
             ) as error:
                 print(
                     f"ERROR: {error}",

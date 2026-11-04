@@ -1,0 +1,212 @@
+interface: vcan0
+
+# Existing v1 captures.
+# With --resume these will be skipped because they already exist.
+normal:
+  prefix: normal
+  capture_count: 10
+  duration: 60.0
+  start_index: 1
+
+replay_sources:
+  prefix: replay_source
+  capture_count: 10
+  duration: 20.0
+  start_index: 1
+
+# =========================================================
+# ML v2 HARD-NEGATIVE FUZZING
+# =========================================================
+#
+# Fuzzing is deliberately restricted to legitimate ICSim
+# identifiers also used by spoofing.
+#
+# Goal:
+#   0x244 + random changing payload -> fuzzing
+#   0x188 + random changing payload -> fuzzing
+#
+
+fuzzing:
+  - capture_id: fuzzing_v2_001
+    attack_run_id: fuzzing_v2_run_001
+    duration: 60.0
+    attack_start: 8.0
+    attack_duration: 30.0
+    interval: 0.020
+    id_min: "0x244"
+    id_max: "0x244"
+    payload_length: 8
+    seed: 201
+
+  - capture_id: fuzzing_v2_002
+    attack_run_id: fuzzing_v2_run_002
+    duration: 60.0
+    attack_start: 12.0
+    attack_duration: 28.0
+    interval: 0.050
+    id_min: "0x244"
+    id_max: "0x244"
+    payload_length: 8
+    seed: 202
+
+  - capture_id: fuzzing_v2_003
+    attack_run_id: fuzzing_v2_run_003
+    duration: 60.0
+    attack_start: 10.0
+    attack_duration: 30.0
+    interval: 0.020
+    id_min: "0x188"
+    id_max: "0x188"
+    payload_length: 8
+    seed: 203
+
+  - capture_id: fuzzing_v2_004
+    attack_run_id: fuzzing_v2_run_004
+    duration: 60.0
+    attack_start: 14.0
+    attack_duration: 26.0
+    interval: 0.050
+    id_min: "0x188"
+    id_max: "0x188"
+    payload_length: 8
+    seed: 204
+
+# =========================================================
+# ML v2 SPOOFING DIVERSITY
+# =========================================================
+#
+# Same legitimate identifiers as v1, but substantially more
+# diverse fixed crafted payloads.
+#
+# FFFFFFFFFFFFFFFF is intentionally NOT included because
+# that is the already-observed spoofing_007 challenge case.
+#
+
+spoofing:
+  - capture_id: spoofing_v2_001
+    attack_run_id: spoofing_v2_run_001
+    duration: 60.0
+    attack_start: 8.0
+    attack_duration: 30.0
+    arbitration_id: "0x244"
+    data: "AA55AA55AA55AA55"
+    interval: 0.050
+
+  - capture_id: spoofing_v2_002
+    attack_run_id: spoofing_v2_run_002
+    duration: 60.0
+    attack_start: 12.0
+    attack_duration: 28.0
+    arbitration_id: "0x244"
+    data: "F0F0F0F0F0F0F0F0"
+    interval: 0.100
+
+  - capture_id: spoofing_v2_003
+    attack_run_id: spoofing_v2_run_003
+    duration: 60.0
+    attack_start: 10.0
+    attack_duration: 30.0
+    arbitration_id: "0x244"
+    data: "1122334455667788"
+    interval: 0.020
+
+  - capture_id: spoofing_v2_004
+    attack_run_id: spoofing_v2_run_004
+    duration: 60.0
+    attack_start: 14.0
+    attack_duration: 26.0
+    arbitration_id: "0x244"
+    data: "55AA55AA55AA55AA"
+    interval: 0.075
+
+  - capture_id: spoofing_v2_005
+    attack_run_id: spoofing_v2_run_005
+    duration: 60.0
+    attack_start: 9.0
+    attack_duration: 29.0
+    arbitration_id: "0x188"
+    data: "AA55AA55AA55AA55"
+    interval: 0.050
+
+  - capture_id: spoofing_v2_006
+    attack_run_id: spoofing_v2_run_006
+    duration: 60.0
+    attack_start: 13.0
+    attack_duration: 27.0
+    arbitration_id: "0x188"
+    data: "1020304050607080"
+    interval: 0.100
+
+# Existing v1 replay captures.
+# With --resume these will also be skipped.
+
+replay:
+  - capture_id: replay_001
+    attack_run_id: replay_run_001
+    source_capture_id: replay_source_001
+    duration: 60.0
+    attack_start: 8.0
+    speed: 0.75
+
+  - capture_id: replay_002
+    attack_run_id: replay_run_002
+    source_capture_id: replay_source_002
+    duration: 60.0
+    attack_start: 10.0
+    speed: 1.00
+
+  - capture_id: replay_003
+    attack_run_id: replay_run_003
+    source_capture_id: replay_source_003
+    duration: 60.0
+    attack_start: 12.0
+    speed: 1.25
+
+  - capture_id: replay_004
+    attack_run_id: replay_run_004
+    source_capture_id: replay_source_004
+    duration: 60.0
+    attack_start: 9.0
+    speed: 1.00
+
+  - capture_id: replay_005
+    attack_run_id: replay_run_005
+    source_capture_id: replay_source_005
+    duration: 60.0
+    attack_start: 14.0
+    speed: 0.75
+
+  - capture_id: replay_006
+    attack_run_id: replay_run_006
+    source_capture_id: replay_source_006
+    duration: 60.0
+    attack_start: 11.0
+    speed: 1.25
+
+  - capture_id: replay_007
+    attack_run_id: replay_run_007
+    source_capture_id: replay_source_007
+    duration: 60.0
+    attack_start: 7.0
+    speed: 1.00
+
+  - capture_id: replay_008
+    attack_run_id: replay_run_008
+    source_capture_id: replay_source_008
+    duration: 60.0
+    attack_start: 13.0
+    speed: 0.75
+
+  - capture_id: replay_009
+    attack_run_id: replay_run_009
+    source_capture_id: replay_source_009
+    duration: 60.0
+    attack_start: 10.0
+    speed: 1.25
+
+  - capture_id: replay_010
+    attack_run_id: replay_run_010
+    source_capture_id: replay_source_010
+    duration: 60.0
+    attack_start: 12.0
+    speed: 1.00

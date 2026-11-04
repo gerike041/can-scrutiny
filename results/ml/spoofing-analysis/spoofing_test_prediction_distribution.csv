@@ -1,0 +1,9 @@
+capture_id,predicted_as,frame_count
+spoofing_007,normal,0
+spoofing_007,fuzzing,1280
+spoofing_007,replay,0
+spoofing_007,spoofing,0
+spoofing_006,normal,0
+spoofing_006,fuzzing,0
+spoofing_006,replay,0
+spoofing_006,spoofing,260

@@ -72,6 +72,111 @@ class TrainingResult:
     test: EvaluationResult | None
 
 
+def evaluate_predictions(
+    *,
+    labels,
+    predictions,
+    evaluation_classes,
+    display_labels,
+) -> EvaluationResult:
+    """
+    Calculate classification metrics from already
+    generated predictions.
+
+    This function is shared by single-model and
+    hybrid-model evaluation.
+    """
+
+    labels_array = np.asarray(labels)
+
+    predictions_array = np.asarray(predictions)
+
+    if labels_array.ndim != 1:
+        raise ValueError("Evaluation labels must be " "one-dimensional.")
+
+    if predictions_array.ndim != 1:
+        raise ValueError("Evaluation predictions must be " "one-dimensional.")
+
+    if len(labels_array) != len(predictions_array):
+        raise ValueError("Evaluation label and prediction " "counts do not match.")
+
+    if len(labels_array) == 0:
+        raise ValueError("Evaluation data must not be empty.")
+
+    evaluation_classes = tuple(evaluation_classes)
+
+    display_labels = tuple(display_labels)
+
+    if not evaluation_classes:
+        raise ValueError("Evaluation classes must not be empty.")
+
+    if len(evaluation_classes) != len(display_labels):
+        raise ValueError(
+            "Evaluation classes and display " "labels must have the same length."
+        )
+
+    accuracy = accuracy_score(
+        labels_array,
+        predictions_array,
+    )
+
+    (
+        macro_precision,
+        macro_recall,
+        macro_f1,
+        _,
+    ) = precision_recall_fscore_support(
+        labels_array,
+        predictions_array,
+        labels=evaluation_classes,
+        average="macro",
+        zero_division=0,
+    )
+
+    (
+        class_precision,
+        class_recall,
+        class_f1,
+        class_support,
+    ) = precision_recall_fscore_support(
+        labels_array,
+        predictions_array,
+        labels=evaluation_classes,
+        average=None,
+        zero_division=0,
+    )
+
+    matrix = confusion_matrix(
+        labels_array,
+        predictions_array,
+        labels=evaluation_classes,
+    )
+
+    per_class = tuple(
+        ClassMetrics(
+            label=display_labels[index],
+            precision=float(class_precision[index]),
+            recall=float(class_recall[index]),
+            f1=float(class_f1[index]),
+            support=int(class_support[index]),
+        )
+        for index in range(len(evaluation_classes))
+    )
+
+    matrix_tuple = tuple(tuple(int(value) for value in row) for row in matrix)
+
+    return EvaluationResult(
+        accuracy=float(accuracy),
+        macro_precision=float(macro_precision),
+        macro_recall=float(macro_recall),
+        macro_f1=float(macro_f1),
+        sample_count=len(labels_array),
+        labels=display_labels,
+        per_class=per_class,
+        confusion_matrix=(matrix_tuple),
+    )
+
+
 class LogisticRegressionTrainer:
     """
     Train and evaluate the Logistic Regression baseline.
@@ -243,69 +348,15 @@ class LogisticRegressionTrainer:
 
         evaluation_classes = self._evaluation_classes(model)
 
-        accuracy = accuracy_score(
-            labels,
-            predictions,
-        )
-
-        (
-            macro_precision,
-            macro_recall,
-            macro_f1,
-            _,
-        ) = precision_recall_fscore_support(
-            labels,
-            predictions,
-            labels=evaluation_classes,
-            average="macro",
-            zero_division=0,
-        )
-
-        (
-            class_precision,
-            class_recall,
-            class_f1,
-            class_support,
-        ) = precision_recall_fscore_support(
-            labels,
-            predictions,
-            labels=evaluation_classes,
-            average=None,
-            zero_division=0,
-        )
-
-        matrix = confusion_matrix(
-            labels,
-            predictions,
-            labels=evaluation_classes,
-        )
-
         display_labels = tuple(
             self._display_label(value) for value in evaluation_classes
         )
 
-        per_class = tuple(
-            ClassMetrics(
-                label=(display_labels[index]),
-                precision=float(class_precision[index]),
-                recall=float(class_recall[index]),
-                f1=float(class_f1[index]),
-                support=int(class_support[index]),
-            )
-            for index in range(len(evaluation_classes))
-        )
-
-        matrix_tuple = tuple(tuple(int(value) for value in row) for row in matrix)
-
-        return EvaluationResult(
-            accuracy=float(accuracy),
-            macro_precision=float(macro_precision),
-            macro_recall=float(macro_recall),
-            macro_f1=float(macro_f1),
-            sample_count=len(labels),
-            labels=display_labels,
-            per_class=per_class,
-            confusion_matrix=(matrix_tuple),
+        return evaluate_predictions(
+            labels=labels,
+            predictions=predictions,
+            evaluation_classes=(evaluation_classes),
+            display_labels=(display_labels),
         )
 
     @staticmethod

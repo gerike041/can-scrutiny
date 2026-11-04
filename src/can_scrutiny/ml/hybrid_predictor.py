@@ -49,6 +49,17 @@ class HybridPrediction:
     attack_probability: float
 
 
+@dataclass(frozen=True)
+class HybridBatchPrediction:
+    """
+    Vectorized prediction result for multiple CAN frames.
+    """
+
+    label_ids: np.ndarray
+
+    attack_probabilities: np.ndarray
+
+
 class HybridPredictor:
     """
     Two-stage CAN intrusion-detection predictor.
@@ -121,28 +132,158 @@ class HybridPredictor:
         ],
     ) -> HybridPrediction:
         """
-        Predict the class of one already extracted CAN frame.
+        Predict one CAN frame.
+
+        The input must contain exactly the hybrid
+        feature set defined by HYBRID_FEATURE_COLUMNS.
         """
 
-        X = self._build_feature_vector(features)
+        missing_features = [
+            feature for feature in HYBRID_FEATURE_COLUMNS if feature not in features
+        ]
 
-        attack_probability = self._predict_attack_probability(X)
+        if missing_features:
+            raise ValueError("Missing hybrid features: " + ", ".join(missing_features))
 
-        if attack_probability < self.attack_threshold:
-            return HybridPrediction(
-                label_id=0,
-                label="normal",
-                is_attack=False,
-                attack_probability=(attack_probability),
-            )
+        extra_features = [
+            feature for feature in features if feature not in HYBRID_FEATURE_COLUMNS
+        ]
 
-        attack_label_id = self._predict_attack_type(X)
+        if extra_features:
+            raise ValueError("Unexpected hybrid features: " + ", ".join(extra_features))
+
+        feature_matrix = np.asarray(
+            [[features[feature] for feature in HYBRID_FEATURE_COLUMNS]],
+            dtype=np.float32,
+        )
+
+        if not np.isfinite(feature_matrix).all():
+            raise ValueError("Hybrid features must contain " "only finite values.")
+
+        (
+            label_ids,
+            attack_probabilities,
+        ) = self._predict_matrix(feature_matrix)
+
+        label_id = int(label_ids[0])
+
+        attack_probability = float(attack_probabilities[0])
 
         return HybridPrediction(
-            label_id=attack_label_id,
-            label=LABEL_NAMES[attack_label_id],
-            is_attack=True,
+            label_id=label_id,
+            label=LABEL_NAMES[label_id],
+            is_attack=(label_id != 0),
             attack_probability=(attack_probability),
+        )
+
+    def predict_batch(
+        self,
+        features,
+    ) -> HybridBatchPrediction:
+        """
+        Predict multiple feature rows in one vectorized call.
+
+        Feature columns must follow HYBRID_FEATURE_COLUMNS
+        exactly.
+        """
+
+        matrix = np.asarray(
+            features,
+            dtype=np.float32,
+        )
+
+        if matrix.ndim != 2:
+            raise ValueError(
+                "Hybrid batch features must be " "a two-dimensional matrix."
+            )
+
+        if matrix.shape[1] != len(HYBRID_FEATURE_COLUMNS):
+            raise ValueError(
+                "Hybrid batch feature count does " "not match HYBRID_FEATURE_COLUMNS."
+            )
+
+        if matrix.shape[0] == 0:
+            raise ValueError("Hybrid batch features must not " "be empty.")
+
+        if not np.isfinite(matrix).all():
+            raise ValueError(
+                "Hybrid batch features must contain " "only finite values."
+            )
+
+        (
+            label_ids,
+            attack_probabilities,
+        ) = self._predict_matrix(matrix)
+
+        return HybridBatchPrediction(
+            label_ids=label_ids,
+            attack_probabilities=(attack_probabilities),
+        )
+
+    def _predict_matrix(
+        self,
+        features: np.ndarray,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+    ]:
+        """
+        Shared Stage 1 / Stage 2 prediction logic.
+
+        Used by both single-frame and batch prediction.
+        """
+
+        stage1_probabilities = self.stage1_model.predict_proba(features)
+
+        stage1_classes = np.asarray(self.stage1_model.classes_)
+
+        attack_positions = np.flatnonzero(stage1_classes == 1)
+
+        if attack_positions.size != 1:
+            raise RuntimeError(
+                "Stage 1 model does not contain " "exactly one attack class."
+            )
+
+        attack_probability = stage1_probabilities[
+            :,
+            int(attack_positions[0]),
+        ]
+
+        attack_mask = attack_probability >= self.attack_threshold
+
+        label_ids = np.zeros(
+            features.shape[0],
+            dtype=np.uint8,
+        )
+
+        if attack_mask.any():
+            attack_predictions = self.stage2_model.predict(features[attack_mask])
+
+            attack_predictions = np.asarray(
+                attack_predictions,
+                dtype=np.uint8,
+            )
+
+            if not np.isin(
+                attack_predictions,
+                (
+                    1,
+                    2,
+                    3,
+                ),
+            ).all():
+                raise RuntimeError(
+                    "Stage 2 model returned an " "unsupported attack class."
+                )
+
+            label_ids[attack_mask] = attack_predictions
+
+        return (
+            label_ids,
+            np.asarray(
+                attack_probability,
+                dtype=np.float64,
+            ),
         )
 
     @staticmethod

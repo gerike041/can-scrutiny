@@ -40,3 +40,39 @@ data/ground_truth/*
 
 # Generated ML figures
 results/ml/figures/
+
+# Archived generated CSV data
+data/archive/**/*.csv
+
+# Generated CAN data
+data/**/*.csv
+
+# Trained ML models
+models/**/*.joblib
+
+# Generated CAN data
+data/raw/**/*.csv
+data/processed/**/*.csv
+data/processed_v2/**/*.csv
+data/datasets/**/*.csv
+data/datasets_v2/**/*.csv
+data/archive/**/*.csv
+
+# Trained ML model binaries
+models/**/*.joblib
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+venv/
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+
+# IDE / OS junk
+.vscode/
+.DS_Store
+Thumbs.db
