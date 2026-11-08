@@ -81,3 +81,5 @@ results/ml/figures/
 
 *.log
 
+# Local release artifacts
+release/
