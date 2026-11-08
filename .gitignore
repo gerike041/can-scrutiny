@@ -39,9 +39,7 @@ venv/
 Thumbs.db
 
 
-# ---------------------------------------------------------
 # Generated CAN data
-# ---------------------------------------------------------
 
 data/raw/*
 !data/raw/.gitkeep
@@ -57,7 +55,9 @@ data/ground_truth/*
 
 data/processed_v2/
 data/datasets_v2/
+data/datasets_hybrid/
 data/archive/
+data/processed_hybrid/
 
 
 # ---------------------------------------------------------
@@ -80,3 +80,4 @@ results/ml/figures/
 # ---------------------------------------------------------
 
 *.log
+

@@ -90,7 +90,7 @@ sudo apt install \
 Clone the CAN Scrutiny repository:
 
 ```bash
-git clone <CAN_SCRUTINY_REPOSITORY_URL>
+git clone https://github.com/gerike041/can-scrutiny.git
 cd can-scrutiny
 ```
 
