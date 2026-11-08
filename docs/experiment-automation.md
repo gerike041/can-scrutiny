@@ -1,26 +1,47 @@
 # Experiment Automation
 
-## Purpose
+CAN Scrutiny contains an experiment automation layer for generating repeatable CAN research datasets.
 
-The Experiment Automation component provides a reproducible way to generate labeled CAN datasets for machine-learning experiments.
+The experiment subsystem coordinates multiple lower-level components into one controlled workflow.
 
-Before this component was introduced, CAN Scrutiny required the individual processing stages to be executed manually:
+Implementation:
 
 ```text
-CAN collection
-→ attack generation
-→ feature extraction
-→ Ground Truth matching
-→ dataset generation
+src/can_scrutiny/experiments/
 ```
 
-The ExperimentRunner coordinates these existing components and executes the complete workflow automatically.
+The main goal is to automate the sequence:
 
-The automation does not replace the individual CAN Scrutiny components. Instead, it orchestrates the already implemented and tested collector, attack generators, feature processor and dataset builder.
+```text
+CAN traffic collection
+        │
+        ▼
+controlled attack execution
+        │
+        ▼
+raw capture
+        │
+        ▼
+feature extraction
+        │
+        ▼
+ground-truth matching
+        │
+        ▼
+labeled dataset
+```
+
+This reduces manual work and makes repeated data-generation experiments more consistent.
 
 ---
 
-## Architecture
+# Main Component
+
+The central orchestration component is:
+
+```text
+ExperimentRunner
+```
 
 Implementation:
 
@@ -28,41 +49,21 @@ Implementation:
 src/can_scrutiny/experiments/runner.py
 ```
 
-The automated processing flow is:
+`ExperimentRunner` coordinates:
 
-```text
-ICSim / CAN traffic
-        |
-        v
-ExperimentRunner
-        |
-        +----------------------+
-        |                      |
-        v                      v
-CANCollector             Attack Generator
-        |                      |
-        |                      v
-        |                Ground Truth
-        |                      |
-        v                      |
-Raw CAN capture               |
-        |                      |
-        v                      |
-FeatureProcessor              |
-        |                      |
-        v                      |
-Processed features            |
-        |                      |
-        +----------+-----------+
-                   |
-                   v
-           DatasetBuilder
-                   |
-                   v
-            Labeled dataset
-```
+- CAN traffic collection;
+- attack timing;
+- attack execution;
+- raw capture generation;
+- feature processing;
+- ground-truth handling;
+- labeled dataset generation.
 
-Supported experiment scenarios are:
+---
+
+# Supported Experiment Types
+
+The experiment subsystem supports four main scenarios:
 
 ```text
 normal
@@ -71,60 +72,17 @@ replay
 spoofing
 ```
 
----
+CLI usage:
 
-## ExperimentRunner
-
-The `ExperimentRunner` coordinates a complete measurement run.
-
-Its responsibilities include:
-
-- starting the CAN collector;
-- controlling the total experiment duration;
-- starting an attack at a configured point in time;
-- waiting for the attack to complete;
-- stopping the collector gracefully;
-- executing feature extraction;
-- supplying generated Ground Truth files to the DatasetBuilder;
-- generating the final labeled dataset;
-- verifying that expected output files were created;
-- preventing accidental overwriting of previous experiment data;
-- propagating errors when one processing stage fails.
-
-The runner uses the existing CAN Scrutiny CLI commands internally instead of implementing duplicate collection or attack-generation logic.
-
----
-
-## Experiment output
-
-A successful experiment may generate files in several directories.
-
-For example:
-
-```text
-capture_id = spoofing_001
-attack_run_id = spoofing_run_001
+```bash
+can-scrutiny experiment <scenario> ...
 ```
 
-produces:
-
-```text
-data/raw/spoofing_001.csv
-
-data/ground_truth/spoofing_run_001.csv
-
-data/processed/spoofing_001_features.csv
-
-data/datasets/spoofing_001_dataset.csv
-```
-
-Normal experiments do not generate Ground Truth because no attack frames are injected.
-
 ---
 
-## Normal experiment
+# Normal Experiment
 
-A normal experiment records CAN traffic without injecting an attack.
+A normal experiment records CAN traffic without intentionally injecting an attack.
 
 Example:
 
@@ -134,75 +92,34 @@ can-scrutiny experiment normal \
     --duration 60
 ```
 
-Processing flow:
+The high-level flow is:
 
 ```text
-collector starts
-        |
-        v
-normal CAN traffic
-        |
-        v
-collector stops
-        |
-        v
+start CAN collection
+        │
+        ▼
+collect normal traffic
+        │
+        ▼
+stop collection
+        │
+        ▼
 feature extraction
-        |
-        v
+        │
+        ▼
 dataset generation
+        │
+        ▼
+all frames labeled normal
 ```
 
-Because no Ground Truth is supplied, every frame receives:
-
-```text
-label = normal
-```
+Because no controlled attack is executed, no attack ground-truth file is required.
 
 ---
 
-## Attack experiment timing
+# Fuzzing Experiment
 
-Attack experiments contain both normal traffic and injected attack traffic.
-
-For example:
-
-```text
-experiment duration = 60 seconds
-attack start        = 15 seconds
-attack duration     = 30 seconds
-```
-
-results in:
-
-```text
-0 s                 15 s                 45 s                 60 s
-|--------------------|====================|---------------------|
-    normal traffic         attack              normal traffic
-```
-
-The collector remains active during the entire experiment.
-
-This means that attack datasets can contain both:
-
-```text
-label = normal
-```
-
-and:
-
-```text
-label = fuzzing
-label = replay
-label = spoofing
-```
-
-depending on the injected frames recorded in Ground Truth.
-
-The `scenario` column continues to describe the complete experimental context and must not be interpreted as the frame-level target.
-
----
-
-## Fuzzing experiment
+A fuzzing experiment combines background CAN traffic with controlled fuzzing traffic.
 
 Example:
 
@@ -213,65 +130,54 @@ can-scrutiny experiment fuzzing \
     --duration 60 \
     --attack-start 15 \
     --attack-duration 30 \
-    --interval 0.01 \
-    --seed 42
+    --interval 0.01
 ```
 
-The number of generated fuzzing frames is calculated from:
+Conceptually:
 
 ```text
-attack_duration / interval
+experiment start
+      │
+      ▼
+CAN collection starts
+      │
+      ▼
+normal background traffic
+      │
+      ▼
+attack_start reached
+      │
+      ▼
+FuzzingAttack
+      │
+      ├── inject frames
+      └── record ground truth
+      │
+      ▼
+attack_duration ends
+      │
+      ▼
+normal background traffic
+      │
+      ▼
+experiment ends
 ```
 
-For example:
+The final capture therefore contains:
 
 ```text
-30 seconds / 0.01 seconds = 3000 frames
+normal traffic
++
+fuzzing traffic
 ```
 
-Supported fuzzing experiment parameters include:
-
-```text
---capture-id
---attack-run-id
---interface
---duration
---attack-start
---attack-duration
---interval
---id-min
---id-max
---payload-length
---seed
-```
+The dataset builder later assigns labels at frame level using the generated ground truth.
 
 ---
 
-## Spoofing experiment
+# Replay Experiment
 
-Example:
-
-```bash
-can-scrutiny experiment spoofing \
-    --capture-id spoofing_001 \
-    --attack-run-id spoofing_run_001 \
-    --duration 60 \
-    --attack-start 15 \
-    --attack-duration 30 \
-    --arbitration-id 0x244 \
-    --data FFFFFFFFFFFFFFFF \
-    --interval 0.1
-```
-
-The spoofing generator repeatedly transmits the selected CAN frame during the configured attack period.
-
-Ground Truth contains only frames successfully injected by the attack generator.
-
----
-
-## Replay experiment
-
-Replay experiments use an existing raw CAN capture as the attack source.
+A replay experiment retransmits frames from a previously recorded CAN Scrutiny raw capture.
 
 Example:
 
@@ -279,292 +185,898 @@ Example:
 can-scrutiny experiment replay \
     --capture-id replay_001 \
     --attack-run-id replay_run_001 \
-    --source-file data/raw/normal_001.csv \
-    --duration 70 \
-    --attack-start 5 \
+    --source-file data/raw/replay_source_001.csv \
+    --duration 60 \
+    --attack-start 15 \
     --speed 1.0
 ```
 
-The replay source duration is estimated from its `relative_time` values.
+The replay source is a separate previously recorded capture.
 
-The configured replay speed modifies the expected replay duration:
+Conceptually:
 
 ```text
-speed = 1.0
-→ original timing
-
-speed = 2.0
-→ approximately twice as fast
-
-speed = 0.5
-→ approximately twice as long
+Replay source capture
+        │
+        ▼
+ReplayAttack
+        │
+        ▼
+retransmitted CAN frames
+        │
+        ▼
+active experiment CAN network
 ```
 
-The ExperimentRunner verifies that the replay attack can fit completely inside the configured experiment duration.
-
-Replay integration with the complete automated experiment pipeline is still undergoing final real-traffic validation.
+Normal background traffic continues while replay traffic is injected.
 
 ---
 
-## CLI structure
+# Spoofing Experiment
 
-The experiment functionality is available through:
+A spoofing experiment injects crafted CAN frames using a selected arbitration identifier and payload.
+
+Example:
+
+```bash
+can-scrutiny experiment spoofing \
+    --capture-id spoofing_001 \
+    --attack-run-id spoofing_run_001 \
+    --arbitration-id 0x244 \
+    --data 1122334455667788 \
+    --duration 60 \
+    --attack-start 15 \
+    --attack-duration 30 \
+    --interval 0.1
+```
+
+The experiment contains:
 
 ```text
-can-scrutiny experiment
-├── normal
-├── fuzzing
-├── replay
-└── spoofing
+normal traffic
++
+crafted spoofing frames
 ```
 
-General help:
-
-```bash
-can-scrutiny experiment --help
-```
-
-Scenario-specific help:
-
-```bash
-can-scrutiny experiment normal --help
-
-can-scrutiny experiment fuzzing --help
-
-can-scrutiny experiment replay --help
-
-can-scrutiny experiment spoofing --help
-```
+The attack frames are recorded separately in ground truth.
 
 ---
 
-## Timestamp handling
+# Common Experiment Parameters
 
-During the first real ICSim pilot measurement, SocketCAN timestamps were observed to occasionally move backwards by approximately one microsecond.
+The main experiment commands share a common set of parameters.
+
+---
+
+## `--capture-id`
+
+Required.
+
+Unique identifier of the recorded experiment capture.
 
 Example:
 
 ```text
-1793108064.342326
-1793108064.342325
+fuzzing_001
 ```
 
-The original timestamp is retained because it is required for:
-
-- traceability;
-- Ground Truth matching;
-- preserving the timestamp received from SocketCAN.
-
-However, timing-based machine-learning features require a monotonic time source.
-
-The collector therefore uses:
-
-```python
-time.monotonic()
-```
-
-to calculate:
-
-```text
-relative_time
-```
-
-The architecture is consequently:
-
-```text
-SocketCAN message.timestamp
-        |
-        +--> raw timestamp
-        |
-        +--> Ground Truth matching
-
-
-time.monotonic()
-        |
-        +--> relative_time
-                 |
-                 +--> FeatureExtractor
-                         |
-                         +--> inter_arrival_time
-                         |
-                         +--> id_inter_arrival_time
-```
-
-The FeatureProcessor uses `relative_time` when calculating timing features while preserving the original timestamp as metadata.
-
-This prevents small SocketCAN timestamp regressions from producing invalid or negative timing features.
+This identifier is later retained through the feature and dataset pipelines.
 
 ---
 
-## Output protection
+## `--interface`
 
-Experiment output files are not overwritten automatically.
+SocketCAN interface used during the experiment.
 
-Before starting a measurement, the ExperimentRunner verifies that the expected files do not already exist.
-
-This includes:
+Default:
 
 ```text
-raw capture
-processed feature file
-Ground Truth file
-labeled dataset
+vcan0
 ```
 
-If a conflicting output exists, the experiment terminates before collection begins.
+Example:
 
-This protects previously recorded measurement data.
+```bash
+can-scrutiny experiment normal \
+    --capture-id normal_001 \
+    --interface vcan0
+```
 
 ---
 
-## Error handling
+## `--duration`
 
-The ExperimentRunner stops processing when an individual stage fails.
+Total experiment duration in seconds.
+
+Default:
+
+```text
+60.0
+```
+
+---
+
+## `--raw-directory`
+
+Directory for raw CAN captures.
+
+Default:
+
+```text
+data/raw
+```
+
+---
+
+## `--processed-directory`
+
+Directory for processed feature files.
+
+Default:
+
+```text
+data/processed
+```
+
+---
+
+## `--ground-truth-directory`
+
+Directory for generated attack ground truth.
+
+Default:
+
+```text
+data/ground_truth
+```
+
+---
+
+## `--dataset-directory`
+
+Directory for generated labeled datasets.
+
+Default:
+
+```text
+data/datasets
+```
+
+---
+
+## `--timestamp-tolerance`
+
+Ground-truth matching tolerance.
+
+Default:
+
+```text
+0.005 seconds
+```
+
+or:
+
+```text
+5 ms
+```
+
+---
+
+# Attack Experiment Parameters
+
+Attack scenarios also use:
+
+```text
+--attack-run-id
+--attack-start
+```
+
+---
+
+## `--attack-run-id`
+
+Unique identifier of the controlled attack execution.
+
+Example:
+
+```text
+spoofing_run_001
+```
+
+This value connects generated ground truth to the associated attack execution.
+
+---
+
+## `--attack-start`
+
+Time after experiment start when the attack begins.
+
+Default:
+
+```text
+15.0 seconds
+```
 
 For example:
 
 ```text
+experiment duration: 60 s
+attack start:        15 s
+```
+
+means the first 15 seconds contain only background traffic before the attack begins.
+
+---
+
+# Attack Duration
+
+Fuzzing and spoofing experiments support:
+
+```text
+--attack-duration
+```
+
+Default:
+
+```text
+30 seconds
+```
+
+Example:
+
+```text
+0 s        15 s                45 s        60 s
+│-----------│--------------------│-----------│
+   normal        attack active       normal
+```
+
+This structure allows the same capture to contain:
+
+```text
+pre-attack normal traffic
+attack period
+post-attack normal traffic
+```
+
+which is useful for realistic mixed-traffic datasets.
+
+---
+
+# Experiment Pipeline
+
+A typical attack experiment follows this sequence:
+
+```text
+1. Validate experiment configuration
+2. Start CANCollector
+3. Wait until attack_start
+4. Execute attack generator
+5. Continue collection
+6. Stop CANCollector
+7. Process raw capture
+8. Load generated ground truth
+9. Build labeled dataset
+10. Return experiment result
+```
+
+Each stage has a separate responsibility.
+
+---
+
+# Acquisition Stage
+
+The experiment runner uses:
+
+```text
+CANCollector
+```
+
+from:
+
+```text
+src/can_scrutiny/acquisition/
+```
+
+The collector records the complete traffic visible on the selected SocketCAN interface.
+
+This includes both:
+
+```text
+normal background CAN traffic
++
+injected attack traffic
+```
+
+The collector does not decide which frames are malicious.
+
+It only records observed traffic.
+
+---
+
+# Attack Stage
+
+Controlled malicious traffic is produced by:
+
+```text
+FuzzingAttack
+ReplayAttack
+SpoofingAttack
+```
+
+from:
+
+```text
+src/can_scrutiny/attacks/
+```
+
+The attack component is also responsible for producing the corresponding attack ground truth.
+
+Detailed documentation:
+
+```text
+docs/attack-generator.md
+```
+
+---
+
+# Feature Processing Stage
+
+After CAN collection completes, the raw capture is processed by:
+
+```text
+FeatureProcessor
+```
+
+The processor applies the production feature extractor to every recorded frame.
+
+Conceptually:
+
+```text
+raw capture
+    │
+    ▼
+FeatureProcessor
+    │
+    ▼
+processed feature file
+```
+
+The experiment automation therefore uses the same feature logic as the rest of the project.
+
+Detailed documentation:
+
+```text
+docs/feature-extraction.md
+```
+
+---
+
+# Dataset Generation Stage
+
+The processed capture and any generated ground-truth files are passed to:
+
+```text
+DatasetBuilder
+```
+
+The dataset builder performs frame-level ground-truth matching.
+
+The final dataset therefore contains:
+
+```text
+normal
+fuzzing
+replay
+spoofing
+```
+
+labels at frame level.
+
+The experiment scenario itself is not used as the authoritative ML label.
+
+Detailed documentation:
+
+```text
+docs/dataset-generation.md
+```
+
+---
+
+# Experiment Result
+
+After a successful experiment, the runner returns references to the generated artifacts.
+
+Typical outputs include:
+
+```text
+raw capture
+ground-truth file(s)
+processed feature file
+labeled dataset
+```
+
+The CLI reports these paths.
+
+Example:
+
+```text
+Experiment completed successfully.
+Raw capture: data/raw/fuzzing_001.csv
+Ground Truth: data/ground_truth/fuzzing_run_001.csv
+Processed features: data/processed/fuzzing_001.csv
+Dataset: data/datasets/fuzzing_001.csv
+```
+
+The exact filenames depend on the configured identifiers and directories.
+
+---
+
+# Standalone Attack vs Automated Experiment
+
+These two workflows should not be confused.
+
+## Standalone Attack
+
+Example:
+
+```bash
+can-scrutiny attack fuzzing ...
+```
+
+This primarily performs:
+
+```text
+attack generation
++
+ground-truth recording
+```
+
+It does not automatically perform the complete data-processing pipeline.
+
+This mode is useful for:
+
+- live IDS testing;
+- demonstrations;
+- manual experiments;
+- debugging.
+
+---
+
+## Automated Experiment
+
+Example:
+
+```bash
+can-scrutiny experiment fuzzing ...
+```
+
+This coordinates the complete workflow:
+
+```text
+collection
++
+attack
++
+feature processing
++
+dataset generation
+```
+
+This mode is intended for reproducible research data generation.
+
+---
+
+# Experiment Automation vs Training-Data Workflow
+
+CAN Scrutiny also contains a higher-level:
+
+```text
+training-data
+```
+
+workflow.
+
+The relationship is:
+
+```text
+training-data configuration
+          │
+          ▼
+TrainingDataRunner
+          │
+          ▼
+multiple experiment executions
+          │
+          ▼
+ExperimentRunner
+```
+
+`ExperimentRunner` handles one experiment at a time.
+
+`TrainingDataRunner` coordinates many experiments according to a predefined plan.
+
+---
+
+# TrainingDataRunner
+
+Implementation:
+
+```text
+src/can_scrutiny/experiments/training_data.py
+```
+
+The training-data workflow can automate the collection of a larger research corpus.
+
+Example:
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml
+```
+
+The configuration defines multiple captures and activity profiles.
+
+---
+
+# Training-Data Configuration
+
+Training-data plans are loaded by:
+
+```text
+TrainingDataConfigLoader
+```
+
+Implementation:
+
+```text
+src/can_scrutiny/experiments/training_config.py
+```
+
+Example configuration files are stored under:
+
+```text
+config/
+```
+
+Current project configuration examples include:
+
+```text
+training-data.yaml
+training-data-v2.yaml
+training-data-smoke.yaml
+training-data-smoke-full.yaml
+training-data-final-test.yaml
+```
+
+These files represent different data-generation purposes and experiment sets.
+
+---
+
+# Training-Data Validation
+
+A training-data plan can be validated before collection.
+
+Example:
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    validate
+```
+
+Validation checks the configured plan and summarizes information such as:
+
+```text
+capture count
+ML capture count
+replay-source capture count
+total frame count
+attack frame count
+```
+
+This allows configuration problems to be detected before long-running data collection begins.
+
+---
+
+# Interactive Collection
+
+By default, training-data collection may request operator confirmation before selected captures.
+
+This allows the researcher to prepare the desired simulated driving or activity condition before collection starts.
+
+The operator interaction is handled through activity profiles.
+
+Implementation:
+
+```text
+src/can_scrutiny/experiments/activity_profiles.py
+```
+
+---
+
+# Non-Interactive Collection
+
+To disable operator prompts:
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    --non-interactive
+```
+
+This is useful for automated or unattended runs where no manual preparation is required.
+
+---
+
+# Resume Support
+
+Interrupted training-data collection can be resumed.
+
+Example:
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    --resume
+```
+
+Already completed captures can be skipped while incomplete work continues.
+
+This is useful when generating large corpora consisting of many separate experiments.
+
+---
+
+# Replay Source Captures
+
+Replay experiments require previously recorded CAN traffic.
+
+For this reason the training-data workflow can distinguish between:
+
+```text
+ML captures
+```
+
+and:
+
+```text
+replay-source captures
+```
+
+Replay-source captures are used as attack inputs rather than directly as attack-labeled ML captures.
+
+This separation prevents the role of source traffic and evaluated replay traffic from being confused.
+
+---
+
+# Directory Flow
+
+A complete automated experiment may produce files across:
+
+```text
+data/raw/
+data/processed/
+data/ground_truth/
+data/datasets/
+```
+
+Conceptually:
+
+```text
+data/raw/
+    │
+    ▼
+data/processed/
+    │
+    ├────────────── data/ground_truth/
+    │                      │
+    └──────────────┬───────┘
+                   ▼
+             data/datasets/
+```
+
+Large generated datasets are intentionally not expected to be committed directly to normal Git history.
+
+---
+
+# Reproducibility
+
+Experiment automation improves reproducibility by making important parameters explicit.
+
+Examples include:
+
+```text
+capture identifier
+attack-run identifier
+CAN interface
+experiment duration
+attack start time
+attack duration
+CAN identifier range
+payload
+frame interval
+replay source
+replay speed
+random seed
+```
+
+Configuration-driven training-data generation further reduces the need to manually recreate experiment parameters.
+
+---
+
+# Failure Handling
+
+An automated experiment contains multiple dependent stages.
+
+If one stage fails, later stages should not silently continue using invalid or missing outputs.
+
+Examples include:
+
+```text
+CAN interface unavailable
 collector failure
 attack failure
-feature extraction failure
-Ground Truth file missing
-dataset generation failure
+invalid replay source
+feature-processing failure
+ground-truth mismatch
+dataset-generation failure
 ```
 
-causes the complete experiment to report an error instead of silently continuing with incomplete data.
-
-The collector is stopped using `SIGINT` to allow normal cleanup.
-
-If it does not stop within the configured timeout, progressively stronger termination methods are used.
+The experiment should fail explicitly so that incomplete output is not mistaken for a valid research result.
 
 ---
 
-## Automated testing
+# Relationship to Live Detection
 
-Experiment automation is covered by:
+Experiment automation is primarily an offline research workflow.
 
-```text
-tests/test_experiment_runner.py
-tests/test_cli.py
+The live IDS uses:
+
+```bash
+can-scrutiny detect
 ```
 
-The tests cover:
+and does not require an `ExperimentRunner`.
 
-- normal experiment orchestration;
-- fuzzing experiment orchestration;
-- spoofing experiment orchestration;
-- replay experiment orchestration;
-- attack command construction;
-- Ground Truth propagation;
-- replay duration calculation;
-- replay speed validation;
-- experiment timing validation;
-- output overwrite protection;
-- collector early termination;
-- collector shutdown;
-- command failure propagation;
-- CLI parsing;
-- CLI default values;
-- CLI custom parameters;
-- user-friendly error handling.
+However, the same attack generators can be used during live validation.
 
-Additional regression tests cover the monotonic `relative_time` implementation and timing-feature extraction.
-
-The complete CAN Scrutiny automated test suite currently contains:
+For example:
 
 ```text
-227 passed
+Terminal 1:
+    can-scrutiny detect
+
+Terminal 2:
+    can-scrutiny attack spoofing ...
+```
+
+Detailed live IDS documentation:
+
+```text
+docs/live-detection.md
 ```
 
 ---
 
-## Real integration testing
+# Typical Research Workflow
 
-The Experiment Automation component has been tested with ICSim and `vcan0`.
-
-### Normal pilot
-
-The automated normal experiment produced:
+A typical development workflow may look like:
 
 ```text
-9709 frames
-9709 normal labels
-0 attack_run_id values
+1. Configure experiment plan
+2. Generate controlled captures
+3. Validate collected data
+4. Build labeled datasets
+5. Create capture-level split manifest
+6. Train model
+7. Evaluate model
+8. Freeze production model
+9. Integrate production model into live IDS
+10. Validate live detection separately
 ```
 
-This validated:
+The experiment subsystem primarily supports steps:
 
 ```text
-ICSim
-→ CANCollector
-→ raw capture
-→ FeatureProcessor
-→ DatasetBuilder
-→ labeled normal dataset
+1–4
 ```
 
-### Fuzzing pilot
-
-A real fuzzing experiment produced:
-
-```text
-Dataset frames: 15851
-
-normal:  15551
-fuzzing:   300
-
-Ground Truth frames:       300
-attack-run labeled frames: 300
-```
-
-Therefore:
-
-```text
-fuzzing labels
-=
-Ground Truth frames
-=
-attack_run_id labeled frames
-```
-
-### Spoofing pilot
-
-The spoofing experiment was successfully executed using real ICSim background traffic.
-
-The generated dataset contained normal background frames and Ground Truth-matched spoofing frames, validating the complete spoofing experiment pipeline.
-
-### Replay pilot
-
-Replay experiment validation is the remaining real-traffic pilot before full training dataset generation begins.
+while the machine-learning subsystem handles later model-development stages.
 
 ---
 
-## Current status
+# CLI Examples
 
-Experiment Automation version 1 is implemented.
+## Normal
 
-Completed:
-
-```text
-ExperimentRunner             implemented
-normal automation            implemented
-fuzzing automation           implemented
-replay automation            implemented
-spoofing automation          implemented
-experiment CLI               implemented
-output protection            implemented
-error handling               implemented
-timestamp regression fix     implemented
-automated tests              implemented
-normal real pilot            validated
-fuzzing real pilot           validated
-spoofing real pilot          validated
+```bash
+can-scrutiny experiment normal \
+    --capture-id normal_001 \
+    --duration 60
 ```
 
-Remaining immediate validation:
+## Fuzzing
 
-```text
-replay real pilot
+```bash
+can-scrutiny experiment fuzzing \
+    --capture-id fuzzing_001 \
+    --attack-run-id fuzzing_run_001 \
+    --duration 60 \
+    --attack-start 15 \
+    --attack-duration 30
 ```
 
-After successful replay validation, the experiment system can be used to generate the full machine-learning training dataset.
+## Replay
+
+```bash
+can-scrutiny experiment replay \
+    --capture-id replay_001 \
+    --attack-run-id replay_run_001 \
+    --source-file data/raw/replay_source_001.csv \
+    --duration 60 \
+    --attack-start 15
+```
+
+## Spoofing
+
+```bash
+can-scrutiny experiment spoofing \
+    --capture-id spoofing_001 \
+    --attack-run-id spoofing_run_001 \
+    --arbitration-id 0x244 \
+    --data 1122334455667788 \
+    --duration 60 \
+    --attack-start 15 \
+    --attack-duration 30
+```
+
+---
+
+# Related Documentation
+
+Quick Start:
+
+```text
+README.md
+```
+
+System architecture:
+
+```text
+docs/architecture.md
+```
+
+Attack generation:
+
+```text
+docs/attack-generator.md
+```
+
+CLI reference:
+
+```text
+docs/cli.md
+```
+
+Feature extraction:
+
+```text
+docs/feature-extraction.md
+```
+
+Dataset generation:
+
+```text
+docs/dataset-generation.md
+```
+
+Machine-learning workflow:
+
+```text
+docs/ml-training.md
+```
+
+Live IDS:
+
+```text
+docs/live-detection.md
+```

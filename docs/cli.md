@@ -1,652 +1,162 @@
 # CAN Scrutiny Command-Line Interface
 
-## Purpose
+CAN Scrutiny provides a unified command-line interface through:
 
-The CAN Scrutiny command-line interface provides a unified way to access the main components of the project.
+```bash
+can-scrutiny
+```
 
-The current CLI supports:
+The CLI covers the complete project workflow:
 
 - virtual CAN interface setup;
 - CAN traffic collection;
+- controlled attack generation;
 - feature extraction;
 - dataset generation;
-- fuzzing attack generation;
-- replay attack generation;
-- spoofing attack generation.
+- experiment automation;
+- training-data generation;
+- machine-learning training;
+- machine-learning evaluation;
+- live intrusion detection.
 
-The CLI entry point is:
-
-```text
-can-scrutiny
-```
-
-The current command structure is:
+For users who only want to try the pretrained live IDS, start with the project:
 
 ```text
-can-scrutiny
-├── setup-vcan
-├── collect
-├── features
-├── dataset
-└── attack
-    ├── fuzzing
-    ├── replay
-    └── spoofing
+README.md
 ```
 
+---
 
-## General help
+# General Help
 
-The available commands can be displayed with:
+Display the available top-level commands:
 
 ```bash
 can-scrutiny --help
 ```
 
-Help for an individual command can be displayed with:
+Command-specific help is available with:
 
 ```bash
 can-scrutiny <command> --help
 ```
 
-Examples:
+For example:
 
 ```bash
-can-scrutiny collect --help
+can-scrutiny detect --help
 ```
 
-```bash
-can-scrutiny features --help
-```
+---
 
-```bash
-can-scrutiny dataset --help
-```
+# setup-vcan
 
-```bash
-can-scrutiny attack fuzzing --help
-```
+Creates and activates a virtual CAN interface.
 
-
-# Virtual CAN setup
-
-## setup-vcan
-
-The `setup-vcan` command prepares a Linux virtual CAN interface using SocketCAN.
-
-Example:
+Basic usage:
 
 ```bash
 can-scrutiny setup-vcan
 ```
 
-The default interface is:
+Default interface:
 
 ```text
 vcan0
 ```
 
-A different interface can be specified with:
+Use another interface name:
 
 ```bash
 can-scrutiny setup-vcan \
     --interface vcan1
 ```
 
-The command performs the following operations:
+## Options
 
-1. checks whether the requested CAN interface already exists;
-2. loads the Linux `vcan` kernel module if required;
-3. creates the virtual CAN interface;
-4. brings the interface up;
-5. verifies that the interface is available.
+```text
+--interface
+```
 
-This command is mainly intended for development and testing environments where physical CAN hardware is not available.
+Virtual CAN interface to configure.
 
+Default:
 
-# CAN traffic collection
+```text
+vcan0
+```
 
-## collect
+---
 
-The `collect` command captures CAN frames from a SocketCAN interface and stores them in a CSV file.
+# collect
+
+Collect CAN traffic from a SocketCAN interface and store it as a raw CSV capture.
 
 Example:
 
 ```bash
 can-scrutiny collect \
     --interface vcan0 \
-    --capture-id normal_001 \
+    --capture-id normal_demo_001 \
     --scenario normal
 ```
 
-The default interface is:
+## Required options
+
+### `--capture-id`
+
+Unique identifier of the measurement session.
+
+Example:
+
+```text
+normal_demo_001
+```
+
+### `--scenario`
+
+Measurement scenario.
+
+Supported values:
+
+```text
+normal
+fuzzing
+replay
+spoofing
+```
+
+---
+
+## Optional options
+
+### `--interface`
+
+SocketCAN interface.
+
+Default:
 
 ```text
 vcan0
 ```
 
-The default output directory is:
+### `--output-directory`
+
+Directory for raw capture files.
+
+Default:
 
 ```text
 data/raw
 ```
 
-A custom output directory can be specified with:
+---
 
-```bash
-can-scrutiny collect \
-    --capture-id normal_001 \
-    --scenario normal \
-    --output-directory data/raw
-```
+# attack
 
-Each capture is identified by a unique:
+Generate controlled CAN attack traffic.
 
-```text
-capture_id
-```
-
-The `capture_id` represents one complete measurement run.
-
-Supported scenarios are:
-
-```text
-normal
-fuzzing
-replay
-spoofing
-```
-
-The `scenario` describes the experimental context of the complete capture.
-
-It must not be interpreted as a frame-level attack label.
-
-For example:
-
-```text
-scenario = fuzzing
-```
-
-may still contain both normal background traffic and injected fuzzing frames.
-
-
-## Collector output format
-
-The collector writes:
-
-```text
-data/raw/<capture_id>.csv
-```
-
-The CSV schema is:
-
-```text
-timestamp
-relative_time
-arbitration_id
-is_extended_id
-dlc
-data
-channel
-capture_id
-scenario
-```
-
-Example:
-
-```text
-data/raw/normal_001.csv
-```
-
-Raw CAN captures are treated as source data and should not be modified after collection.
-
-
-# Feature extraction
-
-## features
-
-The `features` command converts a CANCollector CSV file into a processed feature CSV file.
-
-Example:
-
-```bash
-can-scrutiny features \
-    --source-file data/raw/manual_test_002.csv
-```
-
-The default output directory is:
-
-```text
-data/processed
-```
-
-Therefore the example above creates:
-
-```text
-data/processed/manual_test_002_features.csv
-```
-
-
-## Feature extraction options
-
-The input file is specified with:
-
-```text
---source-file
-```
-
-Example:
-
-```bash
-can-scrutiny features \
-    --source-file data/raw/capture_001.csv
-```
-
-A custom output directory can be specified with:
-
-```text
---output-directory
-```
-
-Example:
-
-```bash
-can-scrutiny features \
-    --source-file data/raw/capture_001.csv \
-    --output-directory results/features
-```
-
-A complete custom output path can be specified with:
-
-```text
---output-file
-```
-
-Example:
-
-```bash
-can-scrutiny features \
-    --source-file data/raw/capture_001.csv \
-    --output-file data/processed/custom_features.csv
-```
-
-
-## Feature extraction process
-
-The processing flow is:
-
-```text
-raw CAN CSV
-    |
-    v
-FeatureProcessor
-    |
-    v
-can.Message
-    |
-    v
-FeatureExtractor
-    |
-    v
-processed feature CSV
-```
-
-The `FeatureProcessor` handles CSV input and output.
-
-The `FeatureExtractor` contains the actual feature calculation logic.
-
-No separate feature calculation is implemented in the CLI.
-
-This allows the same feature extraction logic to be reused later by the online detection component.
-
-
-## Feature output
-
-The processed file contains metadata and machine-learning features.
-
-Metadata columns:
-
-```text
-timestamp
-relative_time
-channel
-capture_id
-scenario
-```
-
-Current machine-learning features:
-
-```text
-arbitration_id
-is_extended_id
-dlc
-byte_0
-byte_1
-byte_2
-byte_3
-byte_4
-byte_5
-byte_6
-byte_7
-inter_arrival_time
-id_inter_arrival_time
-same_payload_as_previous_id
-changed_byte_count
-```
-
-Metadata such as `scenario` is retained for traceability but is not automatically used as a machine-learning input feature.
-
-This separation helps prevent data leakage.
-
-
-# Dataset generation
-
-## dataset
-
-The `dataset` command combines a processed feature CSV file with optional attack Ground Truth files and creates a frame-level labeled dataset.
-
-Example without Ground Truth:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/normal_001_features.csv
-```
-
-Default output:
-
-```text
-data/datasets/normal_001_dataset.csv
-```
-
-When no Ground Truth files are provided, every frame receives:
-
-```text
-label = normal
-```
-
-and:
-
-```text
-attack_run_id = empty
-```
-
-
-## Dataset generation with Ground Truth
-
-For an attack capture, a Ground Truth file can be provided with:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/fuzzing_test_001_features.csv \
-    --ground-truth data/ground_truth/fuzz_001.csv
-```
-
-Frames matched to the Ground Truth receive the corresponding attack label.
-
-For example:
-
-```text
-label = fuzzing
-attack_run_id = fuzz_001
-```
-
-Frames without a Ground Truth match receive:
-
-```text
-label = normal
-attack_run_id = empty
-```
-
-
-## Multiple Ground Truth files
-
-The `--ground-truth` option can be specified multiple times.
-
-Example:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/capture_007_features.csv \
-    --ground-truth data/ground_truth/fuzz_007.csv \
-    --ground-truth data/ground_truth/spoof_003.csv
-```
-
-This allows one capture to contain multiple attack runs or attack types.
-
-
-## Dataset options
-
-The processed feature file is specified with:
-
-```text
---processed-file
-```
-
-Ground Truth files are specified with:
-
-```text
---ground-truth
-```
-
-The option may be provided multiple times.
-
-The default output directory is:
-
-```text
-data/datasets
-```
-
-A custom output directory can be selected with:
-
-```text
---output-directory
-```
-
-Example:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/capture_001_features.csv \
-    --output-directory results/datasets
-```
-
-A complete custom output file can be specified with:
-
-```text
---output-file
-```
-
-Example:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/capture_001_features.csv \
-    --output-file data/datasets/custom_dataset.csv
-```
-
-
-## Timestamp tolerance
-
-The CANCollector and GroundTruthLogger record timestamps independently.
-
-Therefore exact timestamp equality is not required during frame matching.
-
-The default matching tolerance is:
-
-```text
-0.005 seconds
-```
-
-which corresponds to:
-
-```text
-5 milliseconds
-```
-
-The tolerance can be changed with:
-
-```text
---timestamp-tolerance
-```
-
-Example:
-
-```bash
-can-scrutiny dataset \
-    --processed-file data/processed/capture_001_features.csv \
-    --ground-truth data/ground_truth/attack_001.csv \
-    --timestamp-tolerance 0.010
-```
-
-This allows a maximum timestamp difference of 10 milliseconds.
-
-The tolerance should only be increased after examining the actual timestamp differences between the CANCollector and Ground Truth data.
-
-
-## Actual CLI help output
-
-The Dataset Generation command help can be displayed with:
-
-```bash
-can-scrutiny dataset --help
-```
-
-Current output:
-
-```text
-usage: can-scrutiny dataset [-h] --processed-file PROCESSED_FILE
-                            [--ground-truth GROUND_TRUTH]
-                            [--output-directory OUTPUT_DIRECTORY]
-                            [--output-file OUTPUT_FILE]
-                            [--timestamp-tolerance TIMESTAMP_TOLERANCE]
-
-options:
-  -h, --help            show this help message and exit
-  --processed-file PROCESSED_FILE
-                        Path to the processed feature CSV file.
-  --ground-truth GROUND_TRUTH
-                        Path to a ground-truth CSV file. Can be specified
-                        multiple times.
-  --output-directory OUTPUT_DIRECTORY
-                        Directory for generated datasets. Default:
-                        data/datasets
-  --output-file OUTPUT_FILE
-                        Optional explicit dataset output file path.
-  --timestamp-tolerance TIMESTAMP_TOLERANCE
-                        Maximum timestamp difference in seconds when matching
-                        ground-truth frames. Default: 0.005
-```
-
-
-## Dataset generation process
-
-The processing flow is:
-
-```text
-processed feature CSV
-        |
-        +-------------------+
-                            |
-                            v
-                   GroundTruthMatcher
-                            ^
-                            |
-        +-------------------+
-        |
-Ground Truth CSV file(s)
-
-                            |
-                            v
-                     DatasetBuilder
-                            |
-                            v
-                    labeled dataset
-```
-
-The detailed implementation and matching rules are documented in:
-
-```text
-docs/dataset-generation.md
-```
-
-
-## Frame-level labels
-
-Supported labels are:
-
-```text
-normal
-fuzzing
-replay
-spoofing
-```
-
-A processed frame with no Ground Truth match receives:
-
-```text
-label = normal
-```
-
-A processed frame matched to a Ground Truth frame receives the corresponding `attack_type` as its label.
-
-
-## Scenario versus label
-
-The `scenario` column describes the experimental context of the complete capture.
-
-The `label` column describes one specific CAN frame.
-
-For example:
-
-```text
-scenario = spoofing
-label = normal
-```
-
-means that the frame was observed during a spoofing experiment but was not generated by the spoofing attack.
-
-Another frame may contain:
-
-```text
-scenario = spoofing
-label = spoofing
-```
-
-which means that Ground Truth confirms the frame was injected by the spoofing attack generator.
-
-The `scenario` column must therefore not be used as the machine-learning prediction target.
-
-
-## Dataset output
-
-The generated dataset keeps the processed feature columns and adds:
-
-```text
-label
-attack_run_id
-```
-
-Example:
-
-```text
-scenario,label,attack_run_id
-spoofing,normal,
-spoofing,normal,
-spoofing,spoofing,spoof_mixed_001
-```
-
-The `label` column is intended to become the supervised machine-learning target.
-
-The `attack_run_id` column is retained for experiment traceability and must not be used directly as a machine-learning input feature.
-
-
-# Attack generation
-
-## attack
-
-Attack generators are accessed through the `attack` command.
-
-The currently supported attacks are:
+Available attack types:
 
 ```text
 fuzzing
@@ -654,45 +164,448 @@ replay
 spoofing
 ```
 
-General help:
+Usage:
 
 ```bash
-can-scrutiny attack --help
+can-scrutiny attack <attack-type> ...
 ```
 
+Detailed implementation information is available in:
 
-# Fuzzing attack
+```text
+docs/attack-generator.md
+```
 
-## attack fuzzing
+---
 
-The fuzzing attack generates CAN frames with randomized identifiers and payload data.
+# attack fuzzing
+
+Generate random CAN payloads within a selected CAN identifier range.
 
 Example:
 
 ```bash
 can-scrutiny attack fuzzing \
-    --capture-id fuzzing_test_001 \
-    --attack-run-id fuzz_001 \
-    --frame-count 100 \
-    --interval 0.01
+    --interface vcan0 \
+    --capture-id demo_fuzzing \
+    --attack-run-id demo_fuzzing_run \
+    --id-min 0x244 \
+    --id-max 0x244 \
+    --payload-length 8 \
+    --frame-count 500 \
+    --interval 0.02 \
+    --seed 999
 ```
 
-The default interface is:
+## Required options
+
+### `--capture-id`
+
+Identifier of the CAN capture associated with the attack.
+
+### `--attack-run-id`
+
+Unique identifier of the attack execution.
+
+---
+
+## Optional options
+
+### `--interface`
+
+Default:
 
 ```text
 vcan0
 ```
 
+### `--frame-count`
 
-## Fuzzing options
+Number of fuzzing frames.
 
-The main options include:
+Default:
 
 ```text
---interface
+100
+```
+
+### `--interval`
+
+Delay between generated frames in seconds.
+
+Default:
+
+```text
+0.01
+```
+
+### `--id-min`
+
+Minimum CAN identifier.
+
+Default:
+
+```text
+0x000
+```
+
+Decimal and hexadecimal values are accepted.
+
+### `--id-max`
+
+Maximum CAN identifier.
+
+Default:
+
+```text
+0x7FF
+```
+
+### `--payload-length`
+
+Payload length in bytes.
+
+Default:
+
+```text
+8
+```
+
+### `--seed`
+
+Optional random seed for reproducible fuzzing traffic.
+
+---
+
+# attack replay
+
+Replay CAN frames from a previously recorded CAN Scrutiny raw capture.
+
+Example:
+
+```bash
+can-scrutiny attack replay \
+    --interface vcan0 \
+    --capture-id demo_replay \
+    --attack-run-id demo_replay_run \
+    --source-file data/raw/replay_source_001.csv \
+    --speed 1.0
+```
+
+## Required options
+
+### `--capture-id`
+
+Identifier of the associated CAN capture.
+
+### `--attack-run-id`
+
+Unique identifier of the replay attack.
+
+### `--source-file`
+
+Path to the previously recorded raw CAN CSV file.
+
+---
+
+## Optional options
+
+### `--interface`
+
+Default:
+
+```text
+vcan0
+```
+
+### `--speed`
+
+Replay speed multiplier.
+
+Default:
+
+```text
+1.0
+```
+
+---
+
+# attack spoofing
+
+Inject crafted CAN frames using a selected arbitration identifier and payload.
+
+Example:
+
+```bash
+can-scrutiny attack spoofing \
+    --interface vcan0 \
+    --capture-id demo_spoofing \
+    --attack-run-id demo_spoofing_run \
+    --arbitration-id 0x244 \
+    --data 1122334455667788 \
+    --frame-count 500 \
+    --interval 0.02
+```
+
+## Required options
+
+### `--capture-id`
+
+Identifier of the associated CAN capture.
+
+### `--attack-run-id`
+
+Unique attack execution identifier.
+
+### `--arbitration-id`
+
+CAN arbitration identifier.
+
+Both decimal and hexadecimal formats are accepted.
+
+### `--data`
+
+CAN payload encoded as hexadecimal bytes.
+
+Example:
+
+```text
+1122334455667788
+```
+
+---
+
+## Optional options
+
+### `--interface`
+
+Default:
+
+```text
+vcan0
+```
+
+### `--frame-count`
+
+Default:
+
+```text
+100
+```
+
+### `--interval`
+
+Delay between spoofed frames.
+
+Default:
+
+```text
+0.01
+```
+
+### `--extended-id`
+
+Use a 29-bit extended CAN identifier.
+
+---
+
+# features
+
+Process a raw CAN capture and extract production machine-learning features.
+
+Example:
+
+```bash
+can-scrutiny features \
+    --source-file data/raw/normal_001.csv
+```
+
+## Required options
+
+### `--source-file`
+
+Raw CANCollector CSV file.
+
+---
+
+## Optional options
+
+### `--output-directory`
+
+Default:
+
+```text
+data/processed
+```
+
+### `--output-file`
+
+Explicit output file path.
+
+If omitted, the processor generates the output path automatically.
+
+Detailed feature definitions:
+
+```text
+docs/feature-extraction.md
+```
+
+---
+
+# dataset
+
+Build a labeled machine-learning dataset from a processed feature file and optional attack ground truth.
+
+Example:
+
+```bash
+can-scrutiny dataset \
+    --processed-file data/processed/fuzzing_001.csv \
+    --ground-truth data/ground_truth/fuzzing_run_001.csv
+```
+
+Normal captures may be built without a ground-truth file.
+
+---
+
+## Required options
+
+### `--processed-file`
+
+Processed feature CSV.
+
+---
+
+## Optional options
+
+### `--ground-truth`
+
+Path to a ground-truth CSV.
+
+This option may be specified multiple times.
+
+Example:
+
+```bash
+can-scrutiny dataset \
+    --processed-file data/processed/example.csv \
+    --ground-truth data/ground_truth/run_001.csv \
+    --ground-truth data/ground_truth/run_002.csv
+```
+
+### `--output-directory`
+
+Default:
+
+```text
+data/datasets
+```
+
+### `--output-file`
+
+Explicit output file path.
+
+### `--timestamp-tolerance`
+
+Maximum timestamp difference used for ground-truth matching.
+
+Default:
+
+```text
+0.005
+```
+
+seconds.
+
+Detailed documentation:
+
+```text
+docs/dataset-generation.md
+```
+
+---
+
+# experiment
+
+Run automated controlled CAN experiments.
+
+Available experiment types:
+
+```text
+normal
+fuzzing
+replay
+spoofing
+```
+
+Usage:
+
+```bash
+can-scrutiny experiment <type> ...
+```
+
+The experiment workflow can automate:
+
+```text
+CAN collection
+→ attack execution
+→ feature extraction
+→ ground-truth matching
+→ dataset generation
+```
+
+Detailed documentation:
+
+```text
+docs/experiment-automation.md
+```
+
+---
+
+# experiment normal
+
+Example:
+
+```bash
+can-scrutiny experiment normal \
+    --capture-id normal_001 \
+    --duration 60
+```
+
+Common options include:
+
+```text
 --capture-id
+--interface
+--duration
+--raw-directory
+--processed-directory
+--ground-truth-directory
+--dataset-directory
+--timestamp-tolerance
+```
+
+---
+
+# experiment fuzzing
+
+Example:
+
+```bash
+can-scrutiny experiment fuzzing \
+    --capture-id fuzzing_001 \
+    --attack-run-id fuzzing_run_001 \
+    --duration 60 \
+    --attack-start 15 \
+    --attack-duration 30
+```
+
+Additional options:
+
+```text
 --attack-run-id
---frame-count
+--attack-start
+--attack-duration
 --interval
 --id-min
 --id-max
@@ -700,411 +613,814 @@ The main options include:
 --seed
 ```
 
-Example with a restricted CAN ID range:
+---
 
-```bash
-can-scrutiny attack fuzzing \
-    --capture-id fuzzing_test_001 \
-    --attack-run-id fuzz_001 \
-    --id-min 0x100 \
-    --id-max 0x200 \
-    --frame-count 100
-```
-
-The seed option allows reproducible random attack traffic.
+# experiment replay
 
 Example:
 
 ```bash
-can-scrutiny attack fuzzing \
-    --capture-id fuzzing_test_001 \
-    --attack-run-id fuzz_001 \
-    --seed 42
+can-scrutiny experiment replay \
+    --capture-id replay_001 \
+    --attack-run-id replay_run_001 \
+    --source-file data/raw/replay_source_001.csv \
+    --duration 60 \
+    --attack-start 15 \
+    --speed 1.0
 ```
 
-
-# Replay attack
-
-## attack replay
-
-The replay attack reads CAN frames from an existing CANCollector CSV file and injects them back onto the CAN bus.
-
-Example:
-
-```bash
-can-scrutiny attack replay \
-    --capture-id replay_test_001 \
-    --attack-run-id replay_001 \
-    --source-file data/raw/manual_test_002.csv
-```
-
-The replay implementation preserves:
-
-- CAN arbitration identifiers;
-- standard or extended identifier format;
-- DLC;
-- payload;
-- frame order;
-- relative timing between frames.
-
-
-## Replay speed
-
-The replay speed can be changed with:
+Additional options:
 
 ```text
+--attack-run-id
+--attack-start
+--source-file
 --speed
 ```
 
-Normal speed:
+---
 
-```text
---speed 1.0
-```
-
-Twice the original speed:
-
-```text
---speed 2.0
-```
-
-Half the original speed:
-
-```text
---speed 0.5
-```
+# experiment spoofing
 
 Example:
 
 ```bash
-can-scrutiny attack replay \
-    --capture-id replay_test_001 \
-    --attack-run-id replay_001 \
-    --source-file data/raw/manual_test_002.csv \
-    --speed 2.0
-```
-
-
-# Spoofing attack
-
-## attack spoofing
-
-The spoofing attack repeatedly transmits an attacker-selected payload using a selected CAN arbitration identifier.
-
-Example:
-
-```bash
-can-scrutiny attack spoofing \
-    --capture-id spoofing_test_001 \
-    --attack-run-id spoof_001 \
+can-scrutiny experiment spoofing \
+    --capture-id spoofing_001 \
+    --attack-run-id spoofing_run_001 \
     --arbitration-id 0x244 \
-    --data FFFFFFFFFFFFFFFF \
-    --frame-count 10 \
-    --interval 0.1
+    --data 1122334455667788 \
+    --duration 60 \
+    --attack-start 15 \
+    --attack-duration 30
 ```
 
-The main options include:
+Additional options:
 
 ```text
---interface
---capture-id
 --attack-run-id
+--attack-start
+--attack-duration
+--interval
 --arbitration-id
 --data
---frame-count
---interval
---extended-id
 ```
 
-The payload is supplied as hexadecimal data.
+---
+
+# training-data
+
+Run larger training-data collection workflows using a YAML configuration.
 
 Example:
 
-```text
---data 11223344
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml
 ```
 
-represents four payload bytes:
+The default operation is:
 
 ```text
-11 22 33 44
+collect
 ```
 
+---
 
-## Extended CAN identifiers
+## Validate a training-data configuration
 
-Extended CAN identifiers can be used with:
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    validate
+```
+
+Validation checks the configured capture plan before data collection.
+
+---
+
+## Non-interactive mode
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    --non-interactive
+```
+
+---
+
+## Resume an interrupted collection
+
+```bash
+can-scrutiny training-data \
+    --config config/training-data-v2.yaml \
+    --resume
+```
+
+---
+
+# ml
+
+Machine-learning operations are grouped under:
+
+```bash
+can-scrutiny ml
+```
+
+Available commands:
 
 ```text
---extended-id
+train
+evaluate
+train-hybrid
+evaluate-hybrid
+```
+
+The Quick Start workflow in the project README does not require these commands because it uses the pretrained production model.
+
+Detailed ML documentation:
+
+```text
+docs/ml-training.md
+```
+
+---
+
+# ml train
+
+Train one of the legacy supported machine-learning models.
+
+Example:
+
+```bash
+can-scrutiny ml train \
+    --model random-forest
+```
+
+## Required options
+
+### `--model`
+
+Model type.
+
+Supported values are defined by:
+
+```text
+SUPPORTED_MODELS
+```
+
+---
+
+## Optional options
+
+### `--manifest-file`
+
+Default:
+
+```text
+results/ml/split_manifest.json
+```
+
+### `--models-directory`
+
+Default:
+
+```text
+models
+```
+
+### `--results-directory`
+
+Default:
+
+```text
+results/ml
+```
+
+---
+
+# ml evaluate
+
+Evaluate a previously trained legacy ML model.
+
+Example:
+
+```bash
+can-scrutiny ml evaluate \
+    --model random-forest \
+    --partition validation
+```
+
+## Required options
+
+```text
+--model
+--partition
+```
+
+Supported partitions are defined by:
+
+```text
+SUPPORTED_PARTITIONS
+```
+
+---
+
+# ml train-hybrid
+
+Train the production two-stage hybrid Random Forest architecture.
+
+Example:
+
+```bash
+can-scrutiny ml train-hybrid
+```
+
+Default configuration:
+
+```text
+Manifest:
+    results/ml/split_manifest_v2.json
+
+Dataset directory:
+    data/datasets_v2
+
+Output directory:
+    models/production/hybrid-random-forest-v2
+```
+
+---
+
+## Options
+
+### `--manifest`
+
+Dataset split manifest.
+
+### `--dataset-directory`
+
+Directory containing labeled datasets.
+
+### `--output-directory`
+
+Directory for generated model files.
+
+### `--overwrite`
+
+Allow existing hybrid model files to be replaced.
+
+Example:
+
+```bash
+can-scrutiny ml train-hybrid \
+    --overwrite
+```
+
+The production model should normally be treated as frozen after final evaluation.
+
+---
+
+# ml evaluate-hybrid
+
+Evaluate the hybrid production architecture on a selected dataset partition.
+
+Example:
+
+```bash
+can-scrutiny ml evaluate-hybrid \
+    --partition validation
+```
+
+## Required options
+
+### `--partition`
+
+Supported values are defined by:
+
+```text
+SUPPORTED_HYBRID_PARTITIONS
+```
+
+---
+
+## Optional options
+
+### `--manifest`
+
+Default:
+
+```text
+results/ml/split_manifest_v2.json
+```
+
+### `--dataset-directory`
+
+Default:
+
+```text
+data/datasets_v2
+```
+
+### `--models-directory`
+
+Default:
+
+```text
+models/production/hybrid-random-forest-v2
+```
+
+### `--results-directory`
+
+Default:
+
+```text
+results/ml
+```
+
+### `--attack-threshold`
+
+Stage 1 attack probability threshold.
+
+Default:
+
+```text
+0.50
+```
+
+---
+
+# detect
+
+Run the live CAN intrusion detection system.
+
+This is the main command used by end users of the pretrained CAN Scrutiny system.
+
+Basic usage:
+
+```bash
+can-scrutiny detect
+```
+
+Default configuration:
+
+```text
+Interface:
+    vcan0
+
+Models directory:
+    models/production/hybrid-random-forest-v2
+
+Stage 1 attack threshold:
+    0.50
+
+Receive timeout:
+    1.0 seconds
+
+Batch size:
+    256 frames
+
+Statistics window:
+    10 seconds
+
+Fuzzing alert threshold:
+    50 predictions
+
+Spoofing alert threshold:
+    50 predictions
+
+Replay alert threshold:
+    10%
+```
+
+Detailed architecture and live validation:
+
+```text
+docs/live-detection.md
+```
+
+---
+
+## `--interface`
+
+SocketCAN interface to monitor.
+
+Default:
+
+```text
+vcan0
 ```
 
 Example:
 
 ```bash
-can-scrutiny attack spoofing \
-    --capture-id spoofing_extended_001 \
-    --attack-run-id spoof_extended_001 \
-    --arbitration-id 0x123456 \
-    --data 1122334455667788 \
-    --extended-id
+can-scrutiny detect \
+    --interface can0
 ```
 
+---
 
-# Ground Truth
+## `--models-directory`
 
-Every successfully injected attack frame is recorded separately by the `GroundTruthLogger`.
+Directory containing the frozen hybrid production models.
 
-Ground Truth files are stored in:
+Default:
 
 ```text
-data/ground_truth/<attack_run_id>.csv
+models/production/hybrid-random-forest-v2
 ```
 
-The schema is:
+Expected files:
 
 ```text
-timestamp
-attack_run_id
-capture_id
-attack_type
-sequence_number
-arbitration_id
-is_extended_id
-dlc
-data
-channel
+stage1-attack-detector.joblib
+stage2-attack-classifier.joblib
 ```
-
-The Ground Truth file contains only frames injected by CAN Scrutiny.
-
-Normal background CAN traffic is not written to the Ground Truth file.
-
-
-## capture_id and attack_run_id
-
-The two identifiers have different purposes.
-
-`capture_id` identifies one complete CAN traffic collection.
 
 Example:
 
-```text
-capture_id = fuzzing_test_001
+```bash
+can-scrutiny detect \
+    --models-directory models/production/hybrid-random-forest-v2
 ```
 
-`attack_run_id` identifies one specific attack execution.
+---
+
+## `--attack-threshold`
+
+Stage 1 attack probability threshold.
+
+Default:
+
+```text
+0.50
+```
+
+This threshold belongs to the machine-learning classifier.
+
+It is different from the event-level alert thresholds.
 
 Example:
 
-```text
-attack_run_id = fuzz_001
+```bash
+can-scrutiny detect \
+    --attack-threshold 0.50
 ```
 
-A single capture may contain more than one attack run.
+---
 
-This separation is used for dataset generation and experimental traceability.
+# Live Processing Options
 
+## `--receive-timeout`
 
-# Recommended workflow
+SocketCAN receive timeout.
 
-The current complete CAN Scrutiny processing workflow is described below.
+Default:
 
+```text
+1.0
+```
 
-## 1. Prepare the virtual CAN interface
+seconds.
+
+---
+
+## `--batch-size`
+
+Maximum number of CAN frames processed in one machine-learning inference batch.
+
+Default:
+
+```text
+256
+```
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --batch-size 512
+```
+
+Feature extraction remains sequential because historical features are stateful.
+
+The Random Forest prediction step is vectorized.
+
+---
+
+## `--window-duration`
+
+Duration of one live aggregation window.
+
+Default:
+
+```text
+10.0
+```
+
+seconds.
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --window-duration 10
+```
+
+Only completed windows are evaluated for event-level alerts.
+
+A partial final window printed during shutdown is not evaluated for an alert.
+
+---
+
+# Live Alert Options
+
+## `--fuzzing-alert-count`
+
+Minimum number of fuzzing predictions in one completed window required to generate:
+
+```text
+[ALERT] FUZZING ATTACK
+```
+
+Default:
+
+```text
+50
+```
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --fuzzing-alert-count 50
+```
+
+---
+
+## `--spoofing-alert-count`
+
+Minimum number of spoofing predictions in one completed window required for:
+
+```text
+[ALERT] SPOOFING ATTACK
+```
+
+Default:
+
+```text
+50
+```
+
+---
+
+## `--replay-alert-rate`
+
+Minimum replay prediction ratio required for a replay event.
+
+The rate is calculated as:
+
+```text
+replay_count / frame_count
+```
+
+Default:
+
+```text
+0.10
+```
+
+which corresponds to:
+
+```text
+10%
+```
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --replay-alert-rate 0.10
+```
+
+---
+
+# Live Output Options
+
+## `--show-frame-predictions`
+
+Print individual frames classified as attacks.
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --show-frame-predictions
+```
+
+Without this option, frame-level predictions are hidden to avoid excessive terminal output.
+
+---
+
+## `--show-normal`
+
+Print normal frame predictions as well.
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --show-normal
+```
+
+This may generate thousands of terminal lines per second and should therefore mainly be used for debugging.
+
+---
+
+## `--max-messages`
+
+Stop automatically after processing a selected number of CAN frames.
+
+Example:
+
+```bash
+can-scrutiny detect \
+    --max-messages 10000
+```
+
+By default there is no frame limit.
+
+---
+
+# Example Live Output
+
+Normal traffic:
+
+```text
+[LIVE WINDOW] duration=10.00s frames=19680 normal=19325 attack=355 attack_rate=1.80%
+  fuzzing=0 replay=355 spoofing=0 mean_score=0.047 max_score=0.992
+```
+
+No event-level alert is generated if the configured attack-specific thresholds are not reached.
+
+---
+
+## Fuzzing Alert
+
+```text
+[LIVE WINDOW] duration=10.00s frames=20035 normal=19303 attack=732 attack_rate=3.65%
+  fuzzing=366 replay=366 spoofing=0 mean_score=0.067 max_score=1.000
+
+[ALERT] FUZZING ATTACK
+  evidence=366 frames rate=1.83%
+```
+
+---
+
+## Spoofing Alert
+
+```text
+[ALERT] SPOOFING ATTACK
+  evidence=282 frames rate=1.41%
+```
+
+---
+
+## Replay Alert
+
+```text
+[LIVE WINDOW] duration=10.00s frames=30634 normal=17209 attack=13425 attack_rate=43.82%
+  fuzzing=0 replay=13425 spoofing=0
+
+[ALERT] REPLAY ATTACK
+  evidence=13425 frames rate=43.82%
+```
+
+---
+
+# Typical End-User Workflow
+
+A user who wants to try the pretrained system only needs the following main commands:
 
 ```bash
 can-scrutiny setup-vcan
 ```
 
+Start ICSim and its controls.
 
-## 2. Start CAN traffic collection
-
-Example:
-
-```bash
-can-scrutiny collect \
-    --interface vcan0 \
-    --capture-id mixed_spoofing_001 \
-    --scenario spoofing
-```
-
-The collector records all CAN traffic visible on the interface.
-
-
-## 3. Generate attack traffic
-
-In another terminal:
+Then:
 
 ```bash
-can-scrutiny attack spoofing \
-    --interface vcan0 \
-    --capture-id mixed_spoofing_001 \
-    --attack-run-id spoof_mixed_001 \
-    --arbitration-id 0x244 \
-    --data FFFFFFFFFFFFFFFF \
-    --frame-count 10 \
-    --interval 0.1
+can-scrutiny detect
 ```
 
-The resulting source files include:
-
-```text
-data/raw/mixed_spoofing_001.csv
-```
-
-and:
-
-```text
-data/ground_truth/spoof_mixed_001.csv
-```
-
-
-## 4. Extract machine-learning features
+Optionally generate a controlled attack:
 
 ```bash
-can-scrutiny features \
-    --source-file data/raw/mixed_spoofing_001.csv
+can-scrutiny attack fuzzing ...
 ```
 
-This produces:
-
-```text
-data/processed/mixed_spoofing_001_features.csv
-```
-
-
-## 5. Generate the labeled dataset
+or:
 
 ```bash
-can-scrutiny dataset \
-    --processed-file data/processed/mixed_spoofing_001_features.csv \
-    --ground-truth data/ground_truth/spoof_mixed_001.csv
+can-scrutiny attack spoofing ...
 ```
 
-This produces:
-
-```text
-data/datasets/mixed_spoofing_001_dataset.csv
-```
-
-
-## Complete current processing chain
-
-```text
-CAN traffic / ICSim
-        |
-        v
-SocketCAN
-        |
-        v
-CANCollector
-        |
-        v
-data/raw/
-        |
-        v
-FeatureProcessor
-        |
-        v
-FeatureExtractor
-        |
-        v
-data/processed/
-        |
-        +---------------------------+
-                                    |
-                                    v
-                           DatasetBuilder
-                                    ^
-                                    |
-        +---------------------------+
-        |
-data/ground_truth/
-        |
-        v
-GroundTruthMatcher
-        |
-        v
-data/datasets/
-```
-
-
-# Error handling
-
-The CLI converts expected runtime errors into user-readable messages.
-
-Example:
-
-```text
-ERROR: CAN interface 'vcan0' does not exist.
-```
-
-When a virtual CAN interface is missing, it can be created with:
+or:
 
 ```bash
+can-scrutiny attack replay ...
+```
+
+Model training is not required for this workflow.
+
+See:
+
+```text
+README.md
+```
+
+for the complete Quick Start tutorial.
+
+---
+
+# Command Summary
+
+```text
 can-scrutiny setup-vcan
+
+can-scrutiny collect
+
+can-scrutiny attack fuzzing
+can-scrutiny attack replay
+can-scrutiny attack spoofing
+
+can-scrutiny features
+
+can-scrutiny dataset
+
+can-scrutiny experiment normal
+can-scrutiny experiment fuzzing
+can-scrutiny experiment replay
+can-scrutiny experiment spoofing
+
+can-scrutiny training-data
+
+can-scrutiny ml train
+can-scrutiny ml evaluate
+can-scrutiny ml train-hybrid
+can-scrutiny ml evaluate-hybrid
+
+can-scrutiny detect
 ```
 
-Feature processing errors are also reported through the CLI.
+---
 
-Dataset generation errors are handled in the same way.
+# Related Documentation
 
-Examples of conditions that may stop dataset generation include:
-
-- missing processed feature file;
-- missing Ground Truth file;
-- incompatible `capture_id` values;
-- malformed CAN data;
-- duplicate Ground Truth sequences;
-- unsupported attack types;
-- Ground Truth frames that cannot be matched.
-
-Expected runtime failures terminate with a non-zero exit status.
-
-Existing raw, processed and dataset files are not overwritten automatically.
-
-
-# Testing
-
-CLI behavior is covered by automated tests.
-
-The tests verify:
-
-- command parsing;
-- default argument values;
-- custom argument handling;
-- component invocation;
-- user-friendly error handling;
-- fuzzing attack CLI integration;
-- replay attack CLI integration;
-- spoofing attack CLI integration;
-- feature extraction CLI integration;
-- dataset generation CLI integration;
-- multiple Ground Truth arguments;
-- timestamp tolerance handling.
-
-The complete CAN Scrutiny automated test suite currently contains:
+Quick Start and pretrained live IDS tutorial:
 
 ```text
-151 passed
+README.md
 ```
 
-
-# Current CLI status
-
-The following CLI components are currently implemented:
+System architecture:
 
 ```text
-setup-vcan        implemented
-collect           implemented
-features          implemented
-dataset           implemented
-attack fuzzing    implemented
-attack replay     implemented
-attack spoofing   implemented
+docs/architecture.md
 ```
 
-The current CLI supports the complete processing chain from CAN traffic collection to frame-level labeled dataset generation.
+Live intrusion detection:
 
-The next planned CLI functionality will be added during the machine-learning training, model evaluation and online detection development.
+```text
+docs/live-detection.md
+```
+
+Attack generation:
+
+```text
+docs/attack-generator.md
+```
+
+Feature extraction:
+
+```text
+docs/feature-extraction.md
+```
+
+Dataset generation:
+
+```text
+docs/dataset-generation.md
+```
+
+Experiment automation:
+
+```text
+docs/experiment-automation.md
+```
+
+Machine-learning training and evaluation:
+
+```text
+docs/ml-training.md
+```

@@ -1,78 +1,83 @@
-# virtuel enviroment
-.env
-# Pyhton cache
+
+# ---------------------------------------------------------
+# Python
+# ---------------------------------------------------------
+
 __pycache__/
 *.py[cod]
-# Pytest
+*.egg-info/
 .pytest_cache/
 
-# Jupyter
-.ipynb_checkpoints/
 
-# VS Code
-.vscode/
+# ---------------------------------------------------------
+# Virtual environments and local environment files
+# ---------------------------------------------------------
 
-# Raw measurement data
-data/raw/*
-!data/raw/.gitkeep
-
-# Processed data
-data/processed/*
-!data/processed/.gitkeep
-
-# Machine learning datasets
-data/datasets/*
-!data/datasets/.gitkeep
-
-# Trained models
-models/*
-!models/.gitkeep
-
-# Logs
-*.log
-
-# Python package metadata
-*.egg-info/
-
-# Attack ground-truth data
-data/ground_truth/*
-!data/ground_truth/.gitkeep
-
-# Generated ML figures
-results/ml/figures/
-
-# Archived generated CSV data
-data/archive/**/*.csv
-
-# Generated CAN data
-data/**/*.csv
-
-# Trained ML models
-models/**/*.joblib
-
-# Generated CAN data
-data/raw/**/*.csv
-data/processed/**/*.csv
-data/processed_v2/**/*.csv
-data/datasets/**/*.csv
-data/datasets_v2/**/*.csv
-data/archive/**/*.csv
-
-# Trained ML model binaries
-models/**/*.joblib
-
-# Python cache
-__pycache__/
-*.py[cod]
-
-# Virtual environment
 .venv/
 venv/
 
-# Jupyter temporary files
+.env
+.env.*
+!.env.example
+
+
+# ---------------------------------------------------------
+# Jupyter
+# ---------------------------------------------------------
+
 .ipynb_checkpoints/
 
-# IDE / OS junk
+
+# ---------------------------------------------------------
+# IDE / OS files
+# ---------------------------------------------------------
+
 .vscode/
+.idea/
+
 .DS_Store
 Thumbs.db
+
+
+# Generated CAN data
+
+data/raw/*
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+
+data/datasets/*
+!data/datasets/.gitkeep
+
+data/ground_truth/*
+!data/ground_truth/.gitkeep
+
+data/processed_v2/
+data/datasets_v2/
+data/datasets_hybrid/
+data/archive/
+data/processed_hybrid/
+
+
+# ---------------------------------------------------------
+# Trained models
+# ---------------------------------------------------------
+
+models/*
+!models/.gitkeep
+
+
+# ---------------------------------------------------------
+# Generated analysis output
+# ---------------------------------------------------------
+
+results/ml/figures/
+
+
+# ---------------------------------------------------------
+# Logs
+# ---------------------------------------------------------
+
+*.log
+

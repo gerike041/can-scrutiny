@@ -2,14 +2,39 @@
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+
 [project]
 name = "can-scrutiny"
 version = "0.1.0"
-description = "CAN network intrusion detection research project"
+description = "Automotive CAN intrusion detection research tool"
+readme = "README.md"
 requires-python = ">=3.10"
+
+dependencies = [
+    "python-can",
+    "cantools",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+    "joblib",
+    "PyYAML",
+]
+
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+analysis = [
+    "matplotlib",
+    "ipykernel",
+]
+
 
 [project.scripts]
 can-scrutiny = "can_scrutiny.cli:main"
+
 
 [tool.setuptools.packages.find]
 where = ["src"]
