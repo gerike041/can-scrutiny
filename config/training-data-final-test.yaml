@@ -1,0 +1,126 @@
+interface: vcan0
+
+# =========================================================
+# FINAL TEST CORPUS
+# =========================================================
+#
+# IMPORTANT:
+#   - These captures are reserved exclusively for final
+#     evaluation of the frozen production hybrid model.
+#   - Do not use them for training, feature selection,
+#     threshold tuning or hyperparameter tuning.
+#   - Replay source captures are collection inputs only and
+#     are not part of the final evaluation partition.
+#
+
+# =========================================================
+# NORMAL
+# =========================================================
+
+normal:
+  prefix: normal_final
+  capture_count: 2
+  duration: 60.0
+  start_index: 1
+
+
+# =========================================================
+# REPLAY SOURCES
+# =========================================================
+#
+# Fresh source captures used only to generate the two
+# final replay attacks.
+#
+
+replay_sources:
+  prefix: replay_source_final
+  capture_count: 2
+  duration: 20.0
+  start_index: 1
+
+
+# =========================================================
+# FINAL FUZZING
+# =========================================================
+#
+# Legitimate ICSim identifiers are used, as in the v2
+# hard-negative experiments.
+#
+# Parameters differ from the training/validation captures.
+#
+
+fuzzing:
+  - capture_id: fuzzing_final_001
+    attack_run_id: fuzzing_final_run_001
+    duration: 60.0
+    attack_start: 9.0
+    attack_duration: 29.0
+    interval: 0.030
+    id_min: "0x244"
+    id_max: "0x244"
+    payload_length: 8
+    seed: 301
+
+  - capture_id: fuzzing_final_002
+    attack_run_id: fuzzing_final_run_002
+    duration: 60.0
+    attack_start: 13.0
+    attack_duration: 25.0
+    interval: 0.040
+    id_min: "0x188"
+    id_max: "0x188"
+    payload_length: 8
+    seed: 302
+
+
+# =========================================================
+# FINAL SPOOFING
+# =========================================================
+#
+# Fresh crafted payloads not used by the v2 training or
+# validation captures.
+#
+# One final capture targets 0x244 and one targets 0x188.
+#
+
+spoofing:
+  - capture_id: spoofing_final_001
+    attack_run_id: spoofing_final_run_001
+    duration: 60.0
+    attack_start: 11.0
+    attack_duration: 28.0
+    arbitration_id: "0x244"
+    data: "A5A55A5AC3C33C3C"
+    interval: 0.060
+
+  - capture_id: spoofing_final_002
+    attack_run_id: spoofing_final_run_002
+    duration: 60.0
+    attack_start: 15.0
+    attack_duration: 24.0
+    arbitration_id: "0x188"
+    data: "2468ACE013579BDF"
+    interval: 0.080
+
+
+# =========================================================
+# FINAL REPLAY
+# =========================================================
+#
+# Replay attacks use newly collected source captures.
+#
+
+replay:
+  - capture_id: replay_final_001
+    attack_run_id: replay_final_run_001
+    source_capture_id: replay_source_final_001
+    duration: 60.0
+    attack_start: 9.0
+    speed: 0.90
+
+  - capture_id: replay_final_002
+    attack_run_id: replay_final_run_002
+    source_capture_id: replay_source_final_002
+    duration: 60.0
+    attack_start: 13.0
+    speed: 1.10
