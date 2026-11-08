@@ -37,6 +37,21 @@ from can_scrutiny.ml.evaluation_runner import (
 from can_scrutiny.ml.hybrid_training_runner import (
     HybridTrainingRunner,
 )
+from can_scrutiny.detection.live_detector import (
+    LiveDetector,
+)
+from can_scrutiny.detection.socketcan_runner import (
+    SocketCANLiveRunner,
+)
+from can_scrutiny.detection.alert_aggregator import (
+    LiveAlertAggregator,
+    LiveWindowSummary,
+)
+
+from can_scrutiny.detection.alert_detector import (
+    LiveAlert,
+    LiveAlertDetector,
+)
 
 SCENARIOS = (
     "normal",
@@ -573,6 +588,106 @@ def create_parser() -> argparse.ArgumentParser:
         help=("Stage 1 attack probability threshold. " "Default: 0.50"),
     )
 
+    # ---------------------------------------------------------
+    # detect
+    # ---------------------------------------------------------
+
+    detect_parser = subparsers.add_parser(
+        "detect",
+        help=("Run live CAN intrusion detection " "on a SocketCAN interface."),
+    )
+
+    detect_parser.add_argument(
+        "--interface",
+        default="vcan0",
+        help=("SocketCAN interface to monitor. " "Default: vcan0"),
+    )
+
+    detect_parser.add_argument(
+        "--models-directory",
+        type=Path,
+        default=Path("models/production/" "hybrid-random-forest-v2"),
+        help=("Directory containing the frozen " "hybrid production models."),
+    )
+
+    detect_parser.add_argument(
+        "--attack-threshold",
+        type=float,
+        default=0.50,
+        help=("Stage 1 attack probability threshold. " "Default: 0.50"),
+    )
+
+    detect_parser.add_argument(
+        "--receive-timeout",
+        type=float,
+        default=1.0,
+        help=("SocketCAN receive timeout in seconds. " "Default: 1.0"),
+    )
+
+    detect_parser.add_argument(
+        "--show-normal",
+        action="store_true",
+        help=("Also print frames classified as normal."),
+    )
+
+    detect_parser.add_argument(
+        "--max-messages",
+        type=int,
+        default=None,
+        help=("Optional maximum number of CAN frames " "to process before stopping."),
+    )
+    detect_parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=256,
+        help=("Maximum number of CAN frames per " "ML inference batch. Default: 256"),
+    )
+    detect_parser.add_argument(
+        "--window-duration",
+        type=float,
+        default=10.0,
+        help=("Live statistics window duration in seconds. " "Default: 10.0"),
+    )
+
+    detect_parser.add_argument(
+        "--show-frame-predictions",
+        action="store_true",
+        help=(
+            "Print individual frame-level predictions "
+            "in addition to window summaries."
+        ),
+    )
+
+    detect_parser.add_argument(
+        "--fuzzing-alert-count",
+        type=int,
+        default=50,
+        help=(
+            "Minimum fuzzing predictions in one completed "
+            "window required for an alert. Default: 50"
+        ),
+    )
+
+    detect_parser.add_argument(
+        "--spoofing-alert-count",
+        type=int,
+        default=50,
+        help=(
+            "Minimum spoofing predictions in one completed "
+            "window required for an alert. Default: 50"
+        ),
+    )
+
+    detect_parser.add_argument(
+        "--replay-alert-rate",
+        type=float,
+        default=0.10,
+        help=(
+            "Minimum replay prediction ratio in one completed "
+            "window required for an alert. Default: 0.10"
+        ),
+    )
+
     def add_experiment_common_arguments(
         parser,
     ):
@@ -784,6 +899,92 @@ def create_parser() -> argparse.ArgumentParser:
     )
 
     return parser
+
+
+def print_live_detection(
+    result,
+    *,
+    show_normal: bool = False,
+) -> None:
+    """
+    Print one live detection result.
+
+    Normal frames are hidden by default to avoid excessive
+    terminal output on high-frequency CAN traffic.
+    """
+
+    if not result.is_attack and not show_normal:
+        return
+
+    status = "ATTACK" if result.is_attack else "NORMAL"
+
+    print(
+        f"[{status}] "
+        f"ID=0x{result.arbitration_id:X} "
+        f"label={result.label} "
+        f"attack_probability="
+        f"{result.attack_probability:.3f}"
+    )
+
+
+def print_live_window_summary(
+    summary: LiveWindowSummary,
+) -> None:
+    """
+    Print aggregated live IDS statistics for one time window.
+    """
+
+    duration = summary.window_end - summary.window_start
+
+    top_ids = summary.top_attack_ids(5)
+
+    if top_ids:
+        top_ids_text = ", ".join(
+            f"0x{arbitration_id:X}:{count}"
+            for (
+                arbitration_id,
+                count,
+            ) in top_ids
+        )
+
+    else:
+        top_ids_text = "none"
+
+    print(
+        "[LIVE WINDOW] "
+        f"duration={duration:.2f}s "
+        f"frames={summary.frame_count} "
+        f"normal={summary.normal_count} "
+        f"attack={summary.attack_count} "
+        f"attack_rate="
+        f"{summary.attack_rate * 100:.2f}%"
+    )
+
+    print(
+        "  "
+        f"fuzzing={summary.fuzzing_count} "
+        f"replay={summary.replay_count} "
+        f"spoofing={summary.spoofing_count} "
+        f"mean_score="
+        f"{summary.mean_attack_probability:.3f} "
+        f"max_score="
+        f"{summary.max_attack_probability:.3f}"
+    )
+
+    print("  " f"top_attack_ids={top_ids_text}")
+
+
+def print_live_alert(
+    alert: LiveAlert,
+) -> None:
+    print(f"[ALERT] {alert.label.upper()} ATTACK")
+
+    print(
+        "  "
+        f"evidence={alert.evidence_count} "
+        f"frames "
+        f"rate={alert.evidence_rate * 100:.2f}%"
+    )
 
 
 def main() -> None:
@@ -1194,6 +1395,107 @@ def main() -> None:
                 )
 
                 sys.exit(1)
+    if args.command == "detect":
+        aggregator = None
+
+        try:
+            live_detector = LiveDetector.from_model_directory(
+                args.models_directory,
+                attack_threshold=(args.attack_threshold),
+            )
+
+            aggregator = LiveAlertAggregator(window_duration=(args.window_duration))
+
+            alert_detector = LiveAlertDetector(
+                fuzzing_count_threshold=(args.fuzzing_alert_count),
+                spoofing_count_threshold=(args.spoofing_alert_count),
+                replay_rate_threshold=(args.replay_alert_rate),
+            )
+
+            runner = SocketCANLiveRunner(
+                detector=live_detector,
+                interface=args.interface,
+                receive_timeout=(args.receive_timeout),
+                batch_size=(args.batch_size),
+            )
+
+            print("CAN Scrutiny live detection started.")
+
+            print(f"Interface: {args.interface}")
+
+            print("Models: " f"{args.models_directory}")
+
+            print(
+                "Alert thresholds: "
+                f"fuzzing>={args.fuzzing_alert_count}, "
+                f"spoofing>={args.spoofing_alert_count}, "
+                f"replay_rate>={args.replay_alert_rate:.2f}"
+            )
+
+            print("Statistics window: " f"{args.window_duration:.1f} s")
+
+            print("Press Ctrl+C to stop.")
+
+            print()
+
+            def on_result(
+                result,
+            ):
+                summary = aggregator.add(result)
+
+                show_frame_predictions = args.show_frame_predictions or args.show_normal
+
+                if show_frame_predictions:
+                    print_live_detection(
+                        result,
+                        show_normal=(args.show_normal),
+                    )
+
+                if summary is not None:
+                    print_live_window_summary(summary)
+
+                    alerts = alert_detector.evaluate(summary)
+
+                    for alert in alerts:
+                        print_live_alert(alert)
+
+            processed_count = runner.run(
+                on_result=on_result,
+                max_messages=(args.max_messages),
+            )
+
+            final_summary = aggregator.flush()
+
+            if final_summary is not None:
+                print_live_window_summary(final_summary)
+
+            print()
+            print("Live detection completed.")
+
+            print("Processed frames: " f"{processed_count}")
+
+        except KeyboardInterrupt:
+            if aggregator is not None:
+                final_summary = aggregator.flush()
+
+                if final_summary is not None:
+                    print()
+                    print_live_window_summary(final_summary)
+
+            print()
+            print("Live detection stopped.")
+
+        except (
+            FileNotFoundError,
+            RuntimeError,
+            ValueError,
+        ) as error:
+            print(
+                f"ERROR: {error}",
+                file=sys.stderr,
+            )
+
+            sys.exit(1)
 
     return
 
