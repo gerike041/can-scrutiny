@@ -2712,58 +2712,107 @@ def test_main_executes_hybrid_evaluation(
     assert "Macro-F1: 0.923645" in captured.out
 
 
-def test_main_executes_hybrid_evaluation(
+def test_detect_parser_defaults():
+    parser = cli.create_parser()
+
+    args = parser.parse_args(
+        [
+            "detect",
+        ]
+    )
+
+    assert args.command == "detect"
+
+    assert args.interface == "vcan0"
+
+    assert args.models_directory == Path("models/production/" "hybrid-random-forest-v2")
+
+    assert args.attack_threshold == pytest.approx(0.50)
+
+    assert args.receive_timeout == pytest.approx(1.0)
+
+    assert args.show_normal is False
+
+    assert args.max_messages is None
+
+    assert args.batch_size == 256
+
+    assert args.window_duration == pytest.approx(10.0)
+
+    assert args.show_frame_predictions is False
+
+    assert args.fuzzing_alert_count == 50
+
+    assert args.spoofing_alert_count == 50
+
+    assert args.replay_alert_rate == pytest.approx(0.10)
+
+
+def test_main_runs_live_detection(
     monkeypatch,
     capsys,
 ):
     created = {}
 
-    class FakeHybridEvaluationRunner:
+    detector = object()
+
+    class FakeLiveDetector:
+        @classmethod
+        def from_model_directory(
+            cls,
+            models_directory,
+            *,
+            attack_threshold,
+        ):
+            created["models_directory"] = models_directory
+            created["attack_threshold"] = attack_threshold
+
+            return detector
+
+    class FakeRunner:
         def __init__(
             self,
             *,
-            manifest_file,
-            dataset_directory,
-            models_directory,
-            results_directory,
-            attack_threshold,
+            detector,
+            interface,
+            receive_timeout,
+            batch_size,
         ):
-            created["manifest_file"] = manifest_file
-
-            created["dataset_directory"] = dataset_directory
-
-            created["models_directory"] = models_directory
-
-            created["results_directory"] = results_directory
-
-            created["attack_threshold"] = attack_threshold
+            created["detector"] = detector
+            created["interface"] = interface
+            created["receive_timeout"] = receive_timeout
+            created["batch_size"] = batch_size
 
         def run(
             self,
             *,
-            partition,
+            on_result,
+            max_messages,
         ):
-            created["partition"] = partition
+            created["max_messages"] = max_messages
 
-            return SimpleNamespace(
-                partition=partition,
-                capture_ids=(
-                    "capture_001",
-                    "capture_002",
-                ),
-                evaluation=SimpleNamespace(
-                    sample_count=1234,
-                    macro_f1=0.923645,
-                ),
-                metrics_file=Path(
-                    "results/ml/" "hybrid-random-forest-v2/" "validation_metrics.json"
-                ),
+            on_result(
+                SimpleNamespace(
+                    timestamp=1.0,
+                    arbitration_id=0x244,
+                    label="spoofing",
+                    is_attack=True,
+                    attack_probability=0.97,
+                )
             )
+
+            return 1
 
     monkeypatch.setattr(
         cli,
-        "HybridEvaluationRunner",
-        FakeHybridEvaluationRunner,
+        "LiveDetector",
+        FakeLiveDetector,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "SocketCANLiveRunner",
+        FakeRunner,
     )
 
     monkeypatch.setattr(
@@ -2771,37 +2820,248 @@ def test_main_executes_hybrid_evaluation(
         "argv",
         [
             "can-scrutiny",
-            "ml",
-            "evaluate-hybrid",
-            "--partition",
-            "validation",
+            "detect",
+            "--interface",
+            "vcan7",
+            "--attack-threshold",
+            "0.6",
+            "--max-messages",
+            "1",
         ],
     )
 
     cli.main()
 
-    assert created["manifest_file"] == Path("results/ml/" "split_manifest_v2.json")
-
-    assert created["dataset_directory"] == Path("data/datasets_v2")
+    assert created["detector"] is detector
+    assert created["interface"] == "vcan7"
 
     assert created["models_directory"] == Path(
-        "models/production/" "hybrid-random-forest-v2"
+        "models/production/hybrid-random-forest-v2"
     )
 
-    assert created["results_directory"] == Path("results/ml")
-
-    assert created["attack_threshold"] == pytest.approx(0.50)
-
-    assert created["partition"] == "validation"
+    assert created["attack_threshold"] == pytest.approx(0.6)
+    assert created["receive_timeout"] == pytest.approx(1.0)
+    assert created["batch_size"] == 256
+    assert created["max_messages"] == 1
 
     captured = capsys.readouterr()
 
-    assert "Hybrid model evaluation " "completed successfully." in captured.out
+    assert "[LIVE WINDOW]" in captured.out
 
-    assert "Partition: validation" in captured.out
+    assert "frames=1" in captured.out
 
-    assert "Captures: 2" in captured.out
+    assert "normal=0" in captured.out
 
-    assert "Frames: 1234" in captured.out
+    assert "attack=1" in captured.out
 
-    assert "Macro-F1: 0.923645" in captured.out
+    assert "attack_rate=100.00%" in captured.out
+
+    assert "spoofing=1" in captured.out
+
+    assert "top_attack_ids=0x244:1" in captured.out
+
+    assert "Processed frames: 1" in captured.out
+
+
+def test_detect_reports_missing_model(
+    monkeypatch,
+    capsys,
+):
+    class FakeLiveDetector:
+        @classmethod
+        def from_model_directory(
+            cls,
+            models_directory,
+            *,
+            attack_threshold,
+        ):
+            raise FileNotFoundError("Stage 1 model file does not exist.")
+
+    monkeypatch.setattr(
+        cli,
+        "LiveDetector",
+        FakeLiveDetector,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "detect",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+
+    assert error.value.code == 1
+
+    captured = capsys.readouterr()
+
+    assert "ERROR: Stage 1 model file " "does not exist." in captured.err
+
+
+def test_detect_can_show_frame_predictions(
+    monkeypatch,
+    capsys,
+):
+    detector = object()
+
+    class FakeLiveDetector:
+        @classmethod
+        def from_model_directory(
+            cls,
+            models_directory,
+            *,
+            attack_threshold,
+        ):
+            return detector
+
+    class FakeRunner:
+        def __init__(
+            self,
+            *,
+            detector,
+            interface,
+            receive_timeout,
+            batch_size,
+        ):
+            pass
+
+        def run(
+            self,
+            *,
+            on_result,
+            max_messages,
+        ):
+            on_result(
+                SimpleNamespace(
+                    timestamp=1.0,
+                    arbitration_id=0x244,
+                    label="replay",
+                    is_attack=True,
+                    attack_probability=0.75,
+                )
+            )
+
+            return 1
+
+    monkeypatch.setattr(
+        cli,
+        "LiveDetector",
+        FakeLiveDetector,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "SocketCANLiveRunner",
+        FakeRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "detect",
+            "--show-frame-predictions",
+            "--max-messages",
+            "1",
+        ],
+    )
+
+    cli.main()
+
+    captured = capsys.readouterr()
+
+    assert "[ATTACK]" in captured.out
+    assert "label=replay" in captured.out
+
+    assert "[LIVE WINDOW]" in captured.out
+
+
+def test_detect_prints_event_level_alert(
+    monkeypatch,
+    capsys,
+):
+    detector = object()
+
+    class FakeLiveDetector:
+        @classmethod
+        def from_model_directory(
+            cls,
+            models_directory,
+            *,
+            attack_threshold,
+        ):
+            return detector
+
+    class FakeRunner:
+        def __init__(
+            self,
+            *,
+            detector,
+            interface,
+            receive_timeout,
+            batch_size,
+        ):
+            pass
+
+        def run(
+            self,
+            *,
+            on_result,
+            max_messages,
+        ):
+            for index in range(60):
+                on_result(
+                    SimpleNamespace(
+                        timestamp=(index * 0.1),
+                        arbitration_id=0x244,
+                        label="fuzzing",
+                        is_attack=True,
+                        attack_probability=0.9,
+                    )
+                )
+
+            on_result(
+                SimpleNamespace(
+                    timestamp=10.0,
+                    arbitration_id=0x244,
+                    label="normal",
+                    is_attack=False,
+                    attack_probability=0.1,
+                )
+            )
+
+            return 61
+
+    monkeypatch.setattr(
+        cli,
+        "LiveDetector",
+        FakeLiveDetector,
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "SocketCANLiveRunner",
+        FakeRunner,
+    )
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "can-scrutiny",
+            "detect",
+        ],
+    )
+
+    cli.main()
+
+    captured = capsys.readouterr()
+
+    assert "[ALERT] FUZZING ATTACK" in captured.out
+
+    assert "evidence=60 frames" in captured.out
