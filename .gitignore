@@ -83,3 +83,40 @@ results/ml/figures/
 
 # Local release artifacts
 release/
+
+# ---------------------------------------------------------
+# Security-sensitive local files
+# ---------------------------------------------------------
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+credentials.json
+secrets.json
+secrets.yaml
+secrets.yml
+
+# ---------------------------------------------------------
+# Python build artifacts
+# ---------------------------------------------------------
+
+build/
+dist/
+*.whl
+
+# ---------------------------------------------------------
+# Test coverage
+# ---------------------------------------------------------
+
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# ---------------------------------------------------------
+# Local security audit reports
+# ---------------------------------------------------------
+
+security-reports/

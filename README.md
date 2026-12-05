@@ -1235,3 +1235,34 @@ docs/cli.md
 docs/feature-extraction.md
 docs/ml-training.md
 ```
+---
+
+# License
+
+CAN Scrutiny is proprietary, source-available research software.
+
+Copyright © 2026 Urbán Gergely Attila. All rights reserved.
+
+CAN Scrutiny is available free of charge for personal, non-commercial, educational, and research purposes under the terms of the [LICENSE](LICENSE) file.
+
+Users may download, install, and execute the software, including its command-line interface, generate research datasets, and train machine-learning models.
+
+Unauthorized redistribution, commercial exploitation, and distribution of modified versions are prohibited, subject to applicable law and GitHub's Terms of Service.
+
+# Official Releases
+
+Official CAN Scrutiny releases are available at:
+
+https://github.com/gerike041/can-scrutiny/releases/latest
+
+Only download pretrained models from trusted sources.
+
+# Security
+
+Please refer to [SECURITY.md](SECURITY.md) for security information and vulnerability reporting.
+
+# Contributing
+
+Bug reports, research feedback, and feature suggestions are welcome.
+
+Please refer to [CONTRIBUTING.md](CONTRIBUTING.md) for further information.

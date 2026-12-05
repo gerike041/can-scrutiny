@@ -1,0 +1,58 @@
+CAN Scrutiny – Software License Agreement
+
+Copyright (c) 2026 Urbán Gergely Attila.
+All rights reserved.
+
+1. GRANT OF LICENSE
+
+Permission is granted, free of charge, to download, install, inspect, and use CAN Scrutiny for personal, non-commercial, educational, and research purposes.
+
+Users are permitted to:
+
+- Execute the software and its command-line interface.
+- Configure the software for authorized research and testing environments.
+- Generate datasets and train machine-learning models.
+- Analyze and publish independently generated research results.
+- Share links to the official repository and official releases.
+
+2. RESTRICTIONS
+
+Except where permitted by applicable law or the GitHub Terms of Service, the following activities require prior written permission from the copyright holder:
+
+- Redistribution of the software or its components.
+- Publication or distribution of modified versions.
+- Commercial use, resale, or sublicensing.
+- Incorporation of the software into other distributed products.
+- Removal or alteration of copyright and attribution notices.
+- Representing unofficial versions as official CAN Scrutiny releases.
+
+3. AUTHORIZED USE
+
+CAN Scrutiny is intended for educational, research, and authorized cybersecurity testing purposes.
+
+Users must only perform security testing on systems and networks that they own or for which they have explicit authorization.
+
+4. OWNERSHIP
+
+All intellectual property rights in the original CAN Scrutiny software remain with their respective rights holders.
+
+No ownership rights are transferred under this license.
+
+Third-party software and dependencies remain subject to their respective licenses.
+
+5. GITHUB PLATFORM RIGHTS
+
+Nothing in this license limits rights granted under the GitHub Terms of Service concerning the viewing and forking of public repositories within the GitHub platform.
+
+6. DISCLAIMER
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER SHALL NOT BE LIABLE FOR DAMAGES ARISING FROM THE USE OF THE SOFTWARE.
+
+7. CONTACT
+
+Requests for additional permissions should be submitted to the copyright holder through the official CAN Scrutiny GitHub repository.
+
+Official repository:
+https://github.com/gerike041/can-scrutiny
