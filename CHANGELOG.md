@@ -4,13 +4,38 @@ All notable changes to CAN Scrutiny will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Added
 
 - Proprietary source-available software license.
-- Security policy.
-- Contribution guidelines.
-- Automated dependency monitoring.
-- Continuous integration and automated security checks.
+- Security policy (SECURITY.md).
+- Contribution guidelines (CONTRIBUTING.md).
+- GitHub Actions continuous integration pipeline.
+- Automated testing across Python 3.10, 3.11, and 3.12.
+- Automated dependency vulnerability scanning with pip-audit.
+- CodeQL static application security testing.
+- Dependabot dependency monitoring.
+
+### Changed
+
+- Updated project licensing and package metadata.
+- Updated README with licensing, security, and contribution information.
+- Extended Git ignore rules for sensitive local files and build artifacts.
+
+### Security
+
+- Hardened GitHub Actions using full-length commit SHA references.
+- Restricted workflow permissions.
+- Updated the minimum setuptools version to address identified vulnerabilities.
+- Introduced automated security checks into the development lifecycle.
+
+### Compatibility
+
+- No changes to the existing command-line interface.
+- No changes to the intrusion detection algorithms.
+- No changes to the pretrained hybrid Random Forest model.
+- Original research results remain unchanged.
 
 ## [1.0.0]
 
